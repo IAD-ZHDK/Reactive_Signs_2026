@@ -8,4 +8,5 @@ window.teams = [
   { folder: "Team3", label: "Team 3" },
   { folder: "Team4", label: "Team 4" },
   { folder: "Team5", label: "Team 5" },
+  { folder: "Team6", label: "Team 6" },
 ];
