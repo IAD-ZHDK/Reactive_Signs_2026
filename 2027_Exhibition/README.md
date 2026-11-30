@@ -10,7 +10,7 @@ Serve this folder over HTTP (the poster loads fonts and libraries, so
 `file://` will not work) and open `index.html`. For example:
 
 ```bash
-cd 2026_Exhibition
+cd 2027_Exhibition
 python3 -m http.server 8000
 # then open http://localhost:8000
 ```
