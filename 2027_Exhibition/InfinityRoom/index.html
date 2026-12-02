@@ -178,17 +178,6 @@
         ><input type="checkbox" id="fit" checked />Show posters whole instead of
         cropping</label
       >
-      <label class="row"
-        >Speed
-        <input
-          type="range"
-          id="sp"
-          min="0"
-          max="200"
-          step="5"
-          value="100"
-        /><span id="spo">100 %</span></label
-      >
       <h2>Mirror</h2>
       <label class="row"
         >Reflections
@@ -1009,11 +998,7 @@ void main(){
         U.rf.value = e.value / 100;
         document.getElementById("rfo").textContent = e.value + " %";
       });
-      let speed = 1;
-      bind("sp", (e) => {
-        speed = e.value / 100;
-        document.getElementById("spo").textContent = e.value + " %";
-      });
+      const speed = 1;
       document.getElementById("fc").onchange = (e) =>
         (U.fc.value = e.target.checked ? 1 : 0);
       document.getElementById("gs").onchange = (e) =>
