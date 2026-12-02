@@ -173,10 +173,6 @@
         Each screen shows one of the team posters, running live. Screen size:
         <span id="screen-dimensions"></span>.
       </p>
-      <label class="row"
-        ><input type="checkbox" id="fit" checked />Show posters whole instead of
-        cropping</label
-      >
       <h2>Mirror</h2>
       <label class="row"
         >Reflections
@@ -889,7 +885,7 @@ void main(){
         if (!m) return;
         const as = CW / CH,
           at = m.w / m.h,
-          cover = !document.getElementById("fit").checked;
+          cover = false;
         let sx = 1,
           sy = 1;
         if (cover) {
@@ -935,8 +931,6 @@ void main(){
         }
       });
       [0, 1, 2, 3].forEach(apply);
-      document.getElementById("fit").onchange = () =>
-        [0, 1, 2, 3].forEach(updateScale);
 
       const views = {
         person: [
