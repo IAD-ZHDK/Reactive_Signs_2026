@@ -1,168 +1,91 @@
+// Reactive Signs 2026 — write your poster here.
+// Robin's poster variant
+// Available from the poster library:
+//   poster.position.x / .y   tracked position (mouse fallback), in pixels
+//   poster.posNormal.x / .y  same, normalised 0..1
+//   poster.vw / poster.vh    1% of viewport width / height
+
 // Reactive Signs 2026
-// Interactive Forest Poster – Grayscale
+// Robin's poster variant
 
 // Global variables
-let img;
-let particles = [];
-let cellSize = 6;
+let cellsX = [];
+let cellsY = [];
+let cellsSize = [];
+let cellsDivision = [];
+let animationFrame = 0;
 
-let trackedX = 0.5;
-let trackedY = 1;
+let cellCount = 300;
 
-let reverseY = false;
-let previousWidth = 0;
-let previousHeight = 0;
-
-async function setup() {
+function setup() {
   createPosterCanvas();
-  noStroke();
+  fill(255, 15);
+  stroke(255, 120);
+  strokeWeight(1.5);
 
-  // Load image
-  img = await loadImage("forest.png");
-
-  // Convert image to grayscale
-  img.filter(GRAY);
-
-  // Create particles
-  createParticles();
-}
-
-function createParticles() {
-  particles = [];
-
-  // Scale image without distortion
-  let scaleFactor = max(
-    width / img.width,
-    height / img.height
-  );
-
-  let imageWidth = img.width * scaleFactor;
-  let imageHeight = img.height * scaleFactor;
-
-  let offsetX = (width - imageWidth) / 2;
-  let offsetY = (height - imageHeight) / 2;
-
-  // Create particle grid
-  for (let y = cellSize / 2; y < height; y += cellSize) {
-    for (let x = cellSize / 2; x < width; x += cellSize) {
-
-      let imageX = floor((x - offsetX) / scaleFactor);
-      let imageY = floor((y - offsetY) / scaleFactor);
-
-      let pixelColor = img.get(imageX, imageY);
-
-      particles.push({
-        x: x,
-        y: y,
-        originX: x,
-        originY: y,
-        diameter: cellSize * 0.85,
-        col: pixelColor
-      });
-    }
+  // Create cells
+  for (let i = 0; i < cellCount; i++) {
+    cellsX.push(random(width));
+    cellsY.push(random(height));
+    cellsSize.push(random(15, 40));
+    cellsDivision.push(0);
   }
-
-  previousWidth = width;
-  previousHeight = height;
 }
 
 function draw() {
   background(0);
 
-  if (!img || particles.length === 0) {
-    return;
+  // Camera tracking
+  let trackedX = poster.position.x;
+  let trackedY = poster.position.y;
+
+  // Proximity and interaction radius
+  let proximity = map(poster.posNormal.y, 0, 1, 1, 0);
+  let radius = map(proximity, 0, 1, 60, 350);
+
+  // Automatic animation
+  if (!poster.tracking) {
+    animationFrame++;
   }
 
-  // Rebuild grid when canvas changes size
-  if (width !== previousWidth ||
-      height !== previousHeight) {
-    createParticles();
-  }
+  // Draw cells
+  for (let i = 0; i < cellCount; i++) {
 
-  // Read camera tracking data
-  let targetTrackedX = constrain(
-    poster.posNormal.x, 0, 1
-  );
+    let x = cellsX[i] + sin(animationFrame * 0.01 + i) * 30;
+    let y = cellsY[i] + cos(animationFrame * 0.01 + i) * 30;
 
-  let targetTrackedY = constrain(
-    poster.posNormal.y, 0, 1
-  );
+    // Distance from tracked person
+    let distance = dist(x, y, trackedX, trackedY);
 
-  // Smooth camera tracking
-  trackedX = lerp(trackedX, targetTrackedX, 0.08);
-  trackedY = lerp(trackedY, targetTrackedY, 0.08);
+    let pulse = 0;
+    let growth = 0;
 
-  // Convert tracking data into canvas position
-  let interactionX = trackedX * width;
-  let interactionY = height / 2;
+    // Interaction
+    if (distance < radius) {
 
-  // Distance from poster
-  let proximity = 1 - trackedY;
+      // Cell attraction
+      let attraction = map(distance, 0, radius, 0.6, 0);
+      x = lerp(x, trackedX, attraction);
 
-  if (reverseY) {
-    proximity = trackedY;
-  }
+      // Cell division
+      let separation = map(distance, 0, radius, cellsSize[i] * 3, 0);
+      cellsDivision[i] = lerp(cellsDivision[i], separation, 0.08);
 
-  // Dynamic interaction radius
-  let interactionRadius = map(
-    proximity, 0, 1,
-    width * 0.15, width * 0.85
-  );
+      // Pulsation
+      pulse = sin(frameCount * 0.1 + i) * map(distance, 0, radius, 12, 0) * proximity;
 
-  // Dynamic displacement
-  let maxForce = map(
-    proximity, 0, 1,
-    0, width * 0.4
-  );
+      // Cell growth
+      growth = map(distance, 0, radius, 50, 0) * proximity;
 
-  // Draw particles
-  for (let p of particles) {
+    } else {
 
-    let d = dist(
-      interactionX,
-      interactionY,
-      p.originX,
-      p.originY
-    );
-
-    let targetX = p.originX;
-    let targetY = p.originY;
-    let targetDiameter = cellSize * 0.85;
-
-    if (d < interactionRadius) {
-
-      let angle = atan2(
-        p.originY - interactionY,
-        p.originX - interactionX
-      );
-
-      let force = map(
-        d, 0, interactionRadius,
-        maxForce, 0
-      );
-
-      // Displace particles
-      targetX += cos(angle) * force;
-      targetY += sin(angle) * force;
-
-      // Increase particle size
-      targetDiameter += map(
-        d, 0, interactionRadius,
-        cellSize * 2 * proximity, 0
-      );
+      cellsDivision[i] = lerp(cellsDivision[i], 0, 0.05);
     }
 
-    // Smooth animation
-    p.x = lerp(p.x, targetX, 0.08);
-    p.y = lerp(p.y, targetY, 0.08);
+    // First cell
+    circle(x - cellsDivision[i] / 2, y, cellsSize[i] + pulse + growth);
 
-    p.diameter = lerp(
-      p.diameter,
-      targetDiameter,
-      0.08
-    );
-
-    fill(p.col);
-    circle(p.x, p.y, p.diameter);
+    // Second cell
+    circle(x + cellsDivision[i] / 2, y, cellsSize[i] + pulse + growth);
   }
 }
