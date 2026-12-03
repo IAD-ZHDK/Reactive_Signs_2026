@@ -5,56 +5,100 @@
 //   poster.posNormal.x / .y  same, normalised 0..1
 //   poster.vw / poster.vh    1% of viewport width / height
 
+
+// =============================================================
+//  Reactive Signs – «I contain multitudes»
+//  Prototyp 6: viele Bursts im Raum (aus eurer ersten Skizze, strokes.png)
+//  Läuft mit der Poster-Library (createPosterCanvas, poster.*) und p5.js 2.0
+//
+//  Position kommt aus poster.posNormal (Kamera, sonst Maus als Fallback):
+//    x → wo man steht: der Burst, der «dort wohnt», kommt nach vorne
+//        (grösser, heller), die anderen weichen nach hinten (kleiner, schwächer)
+//    y → nah / fern: nah dran explodieren NUR die Bursts, die gerade vorne sind
+//    lange keine Bewegung = niemand da (die Bursts wechseln langsam von selbst)
+//
+//  Tasten:  d → Debug-Ansicht   s → Bild speichern
+//  strokes.png muss im gleichen Ordner liegen.
+// =============================================================
+
 // ---------- Einstellungen zum Herumspielen ----------
-const NUM = 650;             // Anzahl Striche («multitudes»)
-const STROKE_SIZE = 0.36;    // Länge eines langen Strichs (Anteil der Breite)
-const CORE_SIZE = 0.13;      // Grösse vom dichten Kern
-const SMOOTHING = 0.05;      // wie träge alles der Person folgt
+const STRANDS_PER_BURST = 110; // Striche pro Burst
+const STROKE_SIZE = 0.3;     // Länge eines langen Strichs (Anteil der Breite)
+const CORE_SIZE = 0.1;       // Grösse vom dichten Kern
+const BRIGHTNESS = 180;      // Deckkraft eines Strichs (0–255)
+
+const SCALE_BACK = 0.35;     // Grösse ganz hinten (1 = normal)
+const SCALE_FRONT = 1.25;    // Grösse ganz vorne
+const LIGHT_BACK = 0.25;     // Helligkeit ganz hinten (0..1)
+const FRONT_RANGE = 0.22;    // wie nah man «seinem» Burst sein muss, damit er nach vorne kommt
+const DEPTH_SPEED = 0.025;   // wie schnell Bursts nach vorne/hinten wandern (kleiner = ruhiger)
+const PARALLAX = 0.12;       // wie stark sich vordere Bursts seitlich mitbewegen
+
+const GLOW = 0.7;            // wie stark vordere Bursts leuchten (0 = aus)
+const GLOW_SIZE = 2.4;       // Grösse vom Leuchtschein (× Kerngrösse)
+const GLOW_STEPS = 32;       // wie weich der Leuchtschein ist (mehr = weicher, langsamer)
+
+const EXPLODE = 0.6;         // wie weit die vorderen explodieren (Anteil der Breite)
+const EXPLODE_FROM = 0.55;   // ab welcher Tiefe ein Burst explodieren darf (0 = hinten, 1 = ganz vorne)
+                             // → nur die, die gerade vorne/gross sind
+
+const SMOOTHING = 0.04;      // wie träge alles der Person folgt
+const PULL = 0.012;          // wie weich die Striche an ihren Platz finden
+const TURN = 0.06;           // wie schnell sich die Striche ausrichten
 const IDLE_DELAY = 8000;     // ms ohne Bewegung → «niemand da»
-const BRIGHTNESS = 170;      // Deckkraft eines Strichs (0–255)
 
 // Strich-Atlas: 4 Spalten, jede Zelle 256 × 48 px, Strich-Anfang links
 const ATLAS_COLS = 4, CELL_W = 256, CELL_H = 48, STROKE_COUNT = 73;
 
-// Drei Formen (links / Mitte / rechts). Jede Form besteht aus «Bursts»:
-//   x, y = Position (0..1)   r = Grösse
-//   tail = Richtung, in die die Fäden fliessen (Grad, 90 = nach unten)
-//   flow = wie stark sie dorthin fliessen (0 = rundherum)
-const FORMS = [
-  [{ x: 0.5, y: 0.22, r: 0.9, tail: 95, flow: 0.9 }],                 // links: Komet, Fäden fallen nach unten
-  [{ x: 0.5, y: 0.45, r: 1.35, tail: 0, flow: 0 }],                   // Mitte: ein grosser, runder Burst
-  [{ x: 0.38, y: 0.28, r: 1.0, tail: 60, flow: 0.35 },                // rechts: zwei Bursts wie in der Skizze
-  { x: 0.8, y: 0.82, r: 0.75, tail: 240, flow: 0.35 }],
+// Die Bursts: x, y = Platz auf dem Screen (0..1)
+//   home = wo man stehen muss (x, 0..1), damit dieser Burst nach vorne kommt
+//   tail/flow = Fäden fliessen in eine Richtung (Grad / Stärke), wie in der Skizze
+const BURSTS = [
+  { x: 0.28, y: 0.13, home: 0.1,  tail: 70,  flow: 0.3 },
+  { x: 0.72, y: 0.25, home: 0.9,  tail: 120, flow: 0.2 },
+  { x: 0.45, y: 0.41, home: 0.45, tail: 0,   flow: 0 },
+  { x: 0.2,  y: 0.58, home: 0.28, tail: 250, flow: 0.35 },
+  { x: 0.78, y: 0.63, home: 0.72, tail: 300, flow: 0.25 },
+  { x: 0.5,  y: 0.83, home: 0.6,  tail: 200, flow: 0.3 },
 ];
-const ANCHORS = [1 / 6, 1 / 2, 5 / 6]; // wo im Raum welche Form «wohnt»
 
 let atlas;
-let particles = [];
+let bursts = [];
 let person = { x: 0.5, near: 0 };
-let weights = [0, 1, 0];
 let showDebug = false;
-let lastMove = -IDLE_DELAY;  // Start: niemand da
+let lastMove = -IDLE_DELAY;
 let prevX = 0, prevY = 0;
 
-// p5.js 2.0: Bilder werden mit async/await in setup() geladen (preload gibt es nicht mehr)
 async function setup() {
   createPosterCanvas();
   prevX = poster.position.x;
   prevY = poster.position.y;
   atlas = await loadImage('strokes.png');
-  for (let i = 0; i < NUM; i++) particles.push(new Strand(i));
+  for (let b of BURSTS) {
+    let burst = { ...b, depth: random(0.1, 0.3), rest: random(0.05, 0.3), strands: [], cx: 0, cy: 0 };
+    for (let i = 0; i < STRANDS_PER_BURST; i++) burst.strands.push(new Strand());
+    bursts.push(burst);
+  }
 }
 
 function draw() {
   background(0);
-  if (!atlas) return; // warten, bis strokes.png geladen ist
+  if (!atlas) return;
   readPerson();
+  updateDepths();
 
-  blendMode(ADD); // Überlagerungen werden heller → leuchtender Kern wie in der Skizze
-  drawingContext.globalAlpha = BRIGHTNESS / 255; // (schneller als tint())
-  for (let p of particles) {
-    p.update(person.near);
-    p.show();
+  // von hinten nach vorne zeichnen, damit vordere Bursts die hinteren überdecken
+  let order = [...bursts].sort((a, b) => a.depth - b.depth);
+  blendMode(ADD);
+  for (let b of order) {
+    drawingContext.globalAlpha = 1;
+    drawGlow(b);
+    let light = lerp(LIGHT_BACK, 1, b.depth);
+    drawingContext.globalAlpha = (BRIGHTNESS / 255) * light;
+    for (let s of b.strands) {
+      s.update(b);
+      s.show(b);
+    }
   }
   drawingContext.globalAlpha = 1;
   blendMode(BLEND);
@@ -64,107 +108,110 @@ function draw() {
 
 // ---------- Person ----------
 function readPerson() {
-  // Position aus der Poster-Library (Kamera oder Maus), beide 0..1
-  let px = poster.position.x;
-  let py = poster.position.y;
+  let px = poster.position.x, py = poster.position.y;
   if (abs(px - prevX) > 5 || abs(py - prevY) > 5) lastMove = millis();
   prevX = px;
   prevY = py;
   let idle = millis() - lastMove > IDLE_DELAY;
 
-  let rawX, rawNear;
-  if (!idle) {
-    rawX = poster.posNormal.x;
-    rawNear = poster.posNormal.y; // 0 = weit weg, 1 = nah
-  } else {
-    rawX = 0.5 + 0.35 * sin(frameCount * 0.003); // niemand da
-    rawNear = 0;
-  }
+  let rawX = idle ? 0.5 + 0.45 * sin(frameCount * 0.0015) : poster.posNormal.x;
+  let rawNear = idle ? 0 : poster.posNormal.y;
   rawNear = constrain(map(rawNear, 0.15, 0.9, 0, 1), 0, 1);
-
   person.x = lerp(person.x, rawX, SMOOTHING);
   person.near = lerp(person.near, rawNear, SMOOTHING * 0.8);
-
-  // fliessender Übergang zwischen den drei Formen
-  let sum = 0;
-  for (let s = 0; s < ANCHORS.length; s++) {
-    let d = constrain(1 - abs(person.x - ANCHORS[s]) * 3, 0, 1);
-    weights[s] = d * d * (3 - 2 * d);
-    sum += weights[s];
-  }
-  for (let s = 0; s < weights.length; s++) weights[s] /= sum;
 }
 
-// ---------- ein Faden ----------
+// ---------- Tiefe ----------
+function updateDepths() {
+  for (let b of bursts) {
+    // wie nah steht man «seinem» Platz? → 1 = genau davor
+    let c = constrain(1 - abs(person.x - b.home) / FRONT_RANGE, 0, 1);
+    c = c * c * (3 - 2 * c);
+    let target = lerp(b.rest, 1, c); // sonst: weit hinten (jeder etwas anders)
+    b.depth = lerp(b.depth, target, DEPTH_SPEED);
+
+    b.scale = lerp(SCALE_BACK, SCALE_FRONT, b.depth);
+    // Parallaxe: vordere Bursts verschieben sich stärker, gegen die Laufrichtung
+    let shift = (0.5 - person.x) * PARALLAX * b.depth * width;
+    b.cx = b.x * width + shift;
+    b.cy = b.y * height;
+    // Explosion: nur Bursts, die gerade vorne sind (weicher Übergang ab EXPLODE_FROM)
+    let front = constrain((b.depth - EXPLODE_FROM) / (1 - EXPLODE_FROM), 0, 1);
+    front = front * front * (3 - 2 * front);
+    let n = person.near;
+    b.explode = n * n * front;
+  }
+}
+
+// ---------- Leuchtschein ----------
+// Weicher Lichthof hinter dem Kern: viele übereinanderliegende, fast durchsichtige Kreise.
+// Nur vordere Bursts leuchten (depth²), beim Explodieren wird das Licht schwächer.
+function drawGlow(b) {
+  let g = GLOW * b.depth * b.depth * (1 - b.explode * 0.7);
+  if (g < 0.01) return;
+  let R = CORE_SIZE * width * b.scale * GLOW_SIZE;
+  noStroke();
+  fill(255, (255 * g * 0.85) / GLOW_STEPS);
+  for (let i = GLOW_STEPS; i >= 1; i--) {
+    let r = R * pow(i / GLOW_STEPS, 1.5); // innen dichter → heller Kern
+    circle(b.cx, b.cy, r * 2);
+  }
+}
+
+// ---------- ein Strich ----------
 class Strand {
-  constructor(i) {
+  constructor() {
     this.sprite = floor(random(STROKE_COUNT));
-    this.theta = random(TWO_PI);           // Richtung im Burst
+    this.theta = random(TWO_PI);
     this.f = pow(random(), 1.8);           // meist nah am Zentrum → dichter Kern
-    this.follow = random();                // wie stark er dem «tail» folgt
-    this.burstPick = random();             // in welchen Burst er gehört
-    this.scale = random(0.3, 0.6) + this.f * 0.6; // aussen längere Fäden
+    this.follow = random();
+    this.len = random(0.3, 0.6) + this.f * 0.6;
     this.seed = random(1000);
     this.scatter = p5.Vector.random2D().mult(random(0.05, 1));
-    this.spin = random(-0.02, 0.02);       // eigene Drehung, wenn er frei ist
+    this.spin = random(-0.008, 0.008);
     this.free = random(TWO_PI);
-    this.pos = createVector(random(width), random(height));
+    this.pos = null;
     this.vel = createVector(0, 0);
     this.ang = this.theta;
   }
 
-  // Wurzel-Position und Winkel in einer Form
-  homeIn(form) {
-    let b = form[min(floor(this.burstPick * form.length), form.length - 1)];
+  update(b) {
+    // Platz im Burst (mit «Strömung» in eine Richtung, wie in der Skizze)
     let tail = radians(b.tail);
-    // Winkel zum «tail» hinbiegen
     let diff = atan2(sin(tail - this.theta), cos(tail - this.theta));
     let a = this.theta + diff * b.flow * this.follow;
-    let reach = 1 + b.flow * this.follow * this.follow * 6; // Fäden im Strom reichen weiter
-    let r = this.f * CORE_SIZE * width * b.r * reach;
-    return { x: b.x * width + cos(a) * r, y: b.y * height + sin(a) * r, a: a };
-  }
+    let reach = 1 + b.flow * this.follow * this.follow * 5;
+    let breath = 1 + 0.06 * sin(frameCount * 0.012 + b.home * 20);
+    let r = this.f * CORE_SIZE * width * b.scale * reach * breath;
+    let tx = b.cx + cos(a) * r;
+    let ty = b.cy + sin(a) * r;
 
-  update(near) {
-    // Ziel = Mischung aus allen drei Formen
-    let tx = 0, ty = 0, ax = 0, ay = 0;
-    for (let s = 0; s < FORMS.length; s++) {
-      if (weights[s] === 0) continue;
-      let h = this.homeIn(FORMS[s]);
-      tx += h.x * weights[s];
-      ty += h.y * weights[s];
-      ax += cos(h.a) * weights[s];
-      ay += sin(h.a) * weights[s];
-    }
-    let homeAng = atan2(ay, ax);
-
-    // nah dran → Fäden lösen sich und treiben einzeln
-    let spread = near * near * width * 0.8;
+    // Explosion: Striche fliegen auseinander und treiben
+    let spread = b.explode * width * EXPLODE * b.scale;
     tx += this.scatter.x * spread;
-    ty += this.scatter.y * spread * 1.8;
-
-    let t = frameCount * 0.008;
-    let wander = 3 + near * 35;
+    ty += this.scatter.y * spread * 1.6;
+    let t = frameCount * 0.004;
+    let wander = (3 + b.explode * 30) * b.scale;
     tx += (noise(this.seed, t) - 0.5) * 2 * wander;
     ty += (noise(this.seed + 99, t) - 0.5) * 2 * wander;
 
-    this.vel.x += (tx - this.pos.x) * 0.02;
-    this.vel.y += (ty - this.pos.y) * 0.02;
-    this.vel.mult(0.85);
+    if (!this.pos) this.pos = createVector(tx, ty);
+    this.vel.x += (tx - this.pos.x) * PULL;
+    this.vel.y += (ty - this.pos.y) * PULL;
+    this.vel.mult(0.88);
     this.pos.add(this.vel);
 
-    // Winkel: in der Form strahlenförmig, frei → dreht sich selbst
     this.free += this.spin;
-    let sway = sin(frameCount * 0.02 + this.seed) * 0.12; // leichtes Wehen
-    let target = homeAng + sway + near * near * this.free;
+    let sway = sin(frameCount * 0.012 + this.seed) * 0.1;
+    let target = a + sway + b.explode * this.free;
     let d = atan2(sin(target - this.ang), cos(target - this.ang));
-    this.ang += d * 0.1;
+    this.ang += d * TURN;
   }
 
-  show() {
+  show(b) {
     let sx = (this.sprite % ATLAS_COLS) * CELL_W;
     let sy = floor(this.sprite / ATLAS_COLS) * CELL_H;
-    let len = width * STROKE_SIZE * this.scale * (1 + person.near * 0.5);
+    let len = width * STROKE_SIZE * this.len * b.scale * (1 + b.explode * 0.4);
     let h = len * (CELL_H / CELL_W);
     push();
     translate(this.pos.x, this.pos.y);
@@ -176,14 +223,16 @@ class Strand {
 
 // ---------- Hilfen ----------
 function drawDebug() {
-  stroke(255, 60);
-  for (let i = 1; i < 3; i++) line((width * i) / 3, 0, (width * i) / 3, height);
   noStroke();
   fill(255);
   textSize(12);
-  text(`x: ${person.x.toFixed(2)}   nah: ${person.near.toFixed(2)}   ${millis() - lastMove > IDLE_DELAY ? 'idle' : 'aktiv'}`, 10, 20);
-  text(`Formen: ${weights.map((w) => w.toFixed(2)).join(' / ')}`, 10, 36);
+  let state = millis() - lastMove > IDLE_DELAY ? 'idle' : 'aktiv';
+  text(`x: ${person.x.toFixed(2)}   nah: ${person.near.toFixed(2)}   ${state}`, 10, 20);
+  text(`Tiefe: ${bursts.map((b) => b.depth.toFixed(2)).join(' / ')}`, 10, 36);
   text(`fps: ${floor(frameRate())}`, 10, 52);
+  // «home» jedes Bursts als Markierung unten
+  stroke(255, 80);
+  for (let b of bursts) line(b.home * width, height - 12, b.home * width, height);
 }
 
 function keyPressed() {
