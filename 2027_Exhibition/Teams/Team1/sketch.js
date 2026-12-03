@@ -109,6 +109,8 @@ function setup() {
 
   bpLastTime = millis();
 
+  noSmooth();
+
 }
 
 // =========================================
