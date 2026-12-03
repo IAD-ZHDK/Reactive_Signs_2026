@@ -1,148 +1,290 @@
 
-let bubbles = [];
-let time = 0;
+let blobs = [];
 
-const PIXEL_SIZE = 8;
-const DOT_SIZE = 5.8;
-const COUNT = 70;
+// ==========================================
+// EINSTELLUNGEN
+// ==========================================
+
+let blobCount = 12;
+let spacing = 6;
+
+let minSize = 0.35;
+let maxSize = 2.5;
+
+let chromeContrast = 1.5;
+let reflectionBands = 5;
+
+let attraction = 0.000035;
+let mouseInfluence = 0.001;
+
+let movementSpeed = 0.018;
+let damping = 0.985;
+
+let positionStrength = 0.0008;
+
+// Tracking
+let posterX = 0.5;
+let posterY = 0.5;
+let previousX = 0.5;
+
+let scrollPosition = 0;
+
+// ==========================================
+// SETUP
+// ==========================================
 
 function setup() {
-  createCanvas(windowWidth, windowHeight);
+  createCanvas(480, 1200);
   pixelDensity(1);
   noStroke();
 
-  for (let i = 0; i < COUNT; i++) {
-    bubbles.push({
-      x: random(width),
-      y: random(height),
-      r: random(22, 38),
-      seed: random(1000),
-      speed: random(0.2, 0.6)
-    });
+  for (let i = 0; i < blobCount; i++) {
+    blobs.push(
+      createBlob(
+        random(width),
+        random(height)
+      )
+    );
   }
 }
 
+// ==========================================
+// FLÜSSIGKEITSFORM
+// ==========================================
+
+function createBlob(x, y) {
+  return {
+    x: x,
+    y: y,
+
+    homeX: x,
+    homeY: y,
+
+    vx: random(-1.5, 1.5),
+    vy: random(-1.5, 1.5),
+
+    radius: random(45, 85),
+    seed: random(TWO_PI)
+  };
+}
+
+// ==========================================
+// INPUT TRACKING
+// ==========================================
+
+function mouseMoved() {
+  posterX = constrain(mouseX / width, 0, 1);
+  posterY = constrain(mouseY / height, 0, 1);
+}
+
+function mouseDragged() {
+  posterX = constrain(mouseX / width, 0, 1);
+  posterY = constrain(mouseY / height, 0, 1);
+}
+
+function mouseWheel(event) {
+  scrollPosition += event.delta;
+  scrollPosition = constrain(scrollPosition, 0, height);
+
+  posterY = scrollPosition / height;
+
+  return false;
+}
+
+// ==========================================
+// DRAW
+// ==========================================
+
 function draw() {
+
   background(0);
-  time += 0.012;
 
-  // MAUS UNTEN = EINZELNE BUBBLES
-  // MAUS OBEN = GESCHMOLZENE FLÜSSIGKEIT
+  // ========================================
+  // POSITION TRACKING
+  // ========================================
 
-  let merge = map(mouseY, height, 0, 0, 1);
-  merge = constrain(merge, 0, 1);
-  merge = ease(merge);
+  let currentX = posterX;
+  let currentY = posterY;
 
-  // Lichtposition von links nach rechts
-  let lightPosition = mouseX;
+  // X-POSITION: CHROME-LICHT
+  let lightAngle = map(
+    currentX,
+    0,
+    1,
+    -PI,
+    PI
+  );
 
-  // Langsame, unabhängige Bewegung
-  for (let b of bubbles) {
-    b.x += sin(time * b.speed + b.seed) * 0.25;
-    b.y += cos(time * b.speed + b.seed) * 0.25;
+  // Y-POSITION: GRÖSSE
+  let sizeFactor = map(
+    currentY,
+    0,
+    1,
+    minSize,
+    maxSize
+  );
 
-    // Am Bildschirmrand wieder auftauchen
-    if (b.x < -80) b.x = width + 80;
-    if (b.x > width + 80) b.x = -80;
-    if (b.y < -80) b.y = height + 80;
-    if (b.y > height + 80) b.y = -80;
+  // BEWEGUNG
+  let mx = currentX - previousX;
+  let my = 0;
+
+  // ========================================
+  // FLÜSSIGKEITSBEWEGUNG
+  // ========================================
+
+  for (let b of blobs) {
+
+    let dx = currentX * width - b.x;
+    let dy = currentY * height - b.y;
+
+    b.vx += dx * attraction;
+    b.vy += dy * attraction;
+
+    b.vx += my * mouseInfluence;
+    b.vy -= mx * width * mouseInfluence;
+
+    b.vx += (b.homeX - b.x) * positionStrength;
+    b.vy += (b.homeY - b.y) * positionStrength;
+
+    b.vx += sin(
+      frameCount * movementSpeed + b.seed
+    ) * 0.025;
+
+    b.vy += cos(
+      frameCount * movementSpeed + b.seed
+    ) * 0.025;
+
+    b.vx *= damping;
+    b.vy *= damping;
+
+    b.x += b.vx;
+    b.y += b.vy;
+
+    // RANDKOLLISIONEN
+
+    if (b.x < 0 || b.x > width) {
+      b.vx *= -1;
+      b.x = constrain(b.x, 0, width);
+    }
+
+    if (b.y < 0 || b.y > height) {
+      b.vy *= -1;
+      b.y = constrain(b.y, 0, height);
+    }
   }
 
-  // Unten bleiben die Formen getrennt.
-  // Oben werden die Flüssigkeitsformen größer.
-  let threshold = map(merge, 0, 1, 1.35, 0.42);
+  // ========================================
+  // CHROME BITMAP RENDERING
+  // ========================================
 
-  // Lichtbreite
-  let lightWidth = width * 0.20;
+  for (let y = 0; y < height; y += spacing) {
 
-  // Runde Pixel zeichnen
-  for (let y = 0; y < height; y += PIXEL_SIZE) {
-    for (let x = 0; x < width; x += PIXEL_SIZE) {
+    for (let x = 0; x < width; x += spacing) {
 
       let field = 0;
+      let gradX = 0;
+      let gradY = 0;
 
-      // Gemeinsames Flüssigkeitsfeld
-      for (let b of bubbles) {
+      for (let b of blobs) {
+
+        let r = b.radius * sizeFactor;
+
         let dx = x - b.x;
         let dy = y - b.y;
 
-        field += (b.r * b.r) /
-          (dx * dx + dy * dy + 100);
+        let d2 = dx * dx + dy * dy + 1;
+        let d4 = d2 * d2;
+
+        field += (r * r) / d2;
+
+        gradX += (-2 * r * r * dx) / d4;
+        gradY += (-2 * r * r * dy) / d4;
       }
 
-      // Nur innerhalb der Bubbles zeichnen
-      if (field > threshold) {
+      if (field > 1) {
 
-        let depth = field - threshold;
+        let nx = -gradX;
+        let ny = -gradY;
 
-        // Heller Rand der Bubbles
-        let rim = exp(-depth * 2.4);
-
-        // Dunkle Innenseite
-        let inside = constrain(depth * 2, 0, 1);
-
-        // Feine diagonale Oberflächenstruktur
-        let texture = sin(
-          (x + y) * 0.55
-        ) * 0.5 + 0.5;
-
-        // HELL-DUNKEL-LICHTSTEUERUNG
-        // Das Licht folgt der Maus horizontal.
-        let distance = abs(x - lightPosition);
-
-        let beam = exp(
-          -pow(distance / lightWidth, 2)
+        let normalLength = sqrt(
+          nx * nx + ny * ny
         );
 
-        // Zusätzliche wandernde Reflexion
+        if (normalLength > 0) {
+          nx /= normalLength;
+          ny /= normalLength;
+        }
+
+        // LICHTRICHTUNG
+
+        let lx = cos(lightAngle);
+        let ly = sin(lightAngle);
+
+        let diffuse = max(
+          0,
+          nx * lx + ny * ly
+        );
+
+        let angle = atan2(ny, nx);
+
+        // REFLEXIONEN
+
         let reflection = sin(
-          x * 0.018 +
-          y * 0.012 +
-          map(lightPosition, 0, width, -5, 5) +
-          time
+          angle * 3 +
+          y * 0.018 +
+          frameCount * 0.008
         );
 
-        // Dunkle, metallische Innenfläche
-        let silver = 15 +
-          texture * 12 +
-          inside * 8;
-
-        // Helligkeit der Oberfläche
-        silver += beam * 32;
-
-        // Silberner Außenrand
-        silver += rim * (
-          115 + beam * 115
+        let bands = sin(
+          angle * reflectionBands +
+          x * 0.009 +
+          lightAngle * 2
         );
 
-        // Spiegelnde Lichtreflexionen
-        silver += max(0, reflection) *
-          beam * inside * 35;
+        // CHROME SHADING
 
-        silver = constrain(silver, 0, 255);
+        let chrome =
+          35 +
+          pow(diffuse, 2) * 120 * chromeContrast +
+          pow(max(0, reflection), 8) * 100 +
+          bands * 35 * chromeContrast;
 
-        fill(
-          silver,
-          silver,
-          min(255, silver + 7)
+        chrome = constrain(chrome, 0, 255);
+
+        // KANTENWEICHHEIT
+
+        let edge = constrain(
+          (field - 1) * 3,
+          0,
+          1
         );
 
-        // Runde Pixelpunkte
-        circle(
-          x + PIXEL_SIZE / 2,
-          y + PIXEL_SIZE / 2,
-          DOT_SIZE
+        // DOT RENDERING
+
+        let dotSize = map(
+          chrome,
+          0,
+          255,
+          1,
+          spacing * 1.05
         );
+
+        dotSize *= edge;
+
+        fill(chrome);
+        circle(x, y, dotSize);
       }
     }
   }
+
+  previousX = currentX;
 }
 
-// Weiche Übergänge
-function ease(t) {
-  return t * t * (3 - 2 * t);
-}
+// ==========================================
+// RESIZE
+// ==========================================
 
 function windowResized() {
-  resizeCanvas(windowWidth, windowHeight);
+  // Posterformat beibehalten
+  resizeCanvas(480, 1200);
 }
