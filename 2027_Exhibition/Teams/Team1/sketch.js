@@ -119,6 +119,10 @@ function mousePressed() {
   for (let k = 0; k < 3; k++) addTip(b.x, b.y, random(TWO_PI), random(8, 14));
 }
 
+// =========================================
+// MAIN LOOP
+// =========================================
+
 function draw() {
   if (!gmap) return; // still loading
 
