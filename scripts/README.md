@@ -4,7 +4,7 @@ Helpers for launching the exhibition and keeping the team posters up to date.
 
 | File                        | Runs on                       | What it does                                                                    |
 | --------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
-| `updateTeams.sh`            | Your computer                 | Pulls each team's latest poster from their fork and pushes it to `origin/main`. |
+| `updateTeams.sh`            | MacOS                         | Pulls each team's latest poster from their fork and pushes it to `origin/main`. |
 | `updateFromRemote.ps1`      | Exhibition computer (Windows) | Pulls `origin/main` so the exhibition shows the latest posters.                 |
 | `Start_Exhibition_2027.bat` | Exhibition computer (Windows) | Launches the exhibition.                                                        |
 
