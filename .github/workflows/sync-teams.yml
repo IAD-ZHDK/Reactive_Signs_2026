@@ -1,9 +1,10 @@
 name: Sync Team Posters
 
 on:
-  # Run automatically every 15 minutes
+  # Run automatically every 15 minutes, offset from the top of the hour to
+  # dodge GitHub's peak-load slots (:00/:15/:30/:45), which are delayed most.
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '7,22,37,52 * * * *'  # offset from the hour, same 15-min cadence
   # Allow manual trigger from the Actions tab (with optional team filter)
   workflow_dispatch:
     inputs:
