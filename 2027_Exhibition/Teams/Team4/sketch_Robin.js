@@ -17,15 +17,22 @@ let direction = [];
 // Droplet settings
 let num = 40;
 
-let minSize = 6;
-let maxSize = 22;
+let minSize = 12;
+let maxSize = 32;
 
 let merge = 0;
 let scaleAmount = 1;
 let movement = 0;
 
-// Point settings
+// Adaptive point sampling
 let spacing = 6;
+
+let minSpacing = 4;
+let maxSpacing = 14;
+
+let targetFPS = 30;
+let currentFPS = 30;
+let sampleInterval = 30;
 
 // Light settings
 let lightHeight = 120;
@@ -35,6 +42,9 @@ let lightStrength = 1;
 // Fluid settings
 let fluidSpeed = 0.025;
 let fluidStrength = 100;
+
+// Animation time
+let time = 0;
 
 // Debugger
 let debug = false;
@@ -46,6 +56,7 @@ let debug = false;
 function setup() {
   createPosterCanvas();
   pixelDensity(1);
+  frameRate(targetFPS);
   noStroke();
 
   for (let i = 0; i < num; i++) {
@@ -53,8 +64,8 @@ function setup() {
     startX[i] = random(30, width - 30);
     startY[i] = random(30, height - 30);
 
-    targetX[i] = random(width * 0.3, width * 0.7);
-    targetY[i] = startY[i];
+    targetX[i] = round(startX[i] / 100) * 100;
+    targetY[i] = round(startY[i] / 150) * 150;
 
     radius[i] = random(minSize, maxSize);
 
@@ -72,7 +83,30 @@ function draw() {
 
   background(0);
 
-  let time = frameCount * fluidSpeed;
+  // ========================================
+  // ADAPTIVE POINT SAMPLING
+  // ========================================
+
+  // Smooth the measured frame rate
+  currentFPS = lerp(currentFPS, frameRate(), 0.05);
+
+  // Adjust point density automatically
+  if (frameCount % sampleInterval === 0) {
+
+    if (currentFPS < targetFPS - 2) {
+
+      spacing += 1;
+
+    } else if (currentFPS > targetFPS - 0.5) {
+
+      spacing -= 1;
+    }
+
+    spacing = constrain(spacing, minSpacing, maxSpacing);
+  }
+
+  // Frame rate independent animation
+  time += fluidSpeed * min(deltaTime, 100) / (1000 / 60);
 
   // ========================================
   // CAMERA TRACKING
@@ -82,26 +116,36 @@ function draw() {
   let trackedY = constrain(poster.posNormal.y, 0, 1);
 
   // Distance from the screen
-  let proximity = 1 - trackedY;
+  let proximity = pow(1 - trackedY, 0.7);
 
   // Merge when close, separate when far away
-  merge = lerp(merge, proximity, 0.05);
+  merge = lerp(merge, proximity, 0.12);
 
-  // Stronger horizontal movement
+  // Horizontal movement
   let targetMovement = map(trackedX, 0, width, -140, 140);
+
   movement = lerp(movement, targetMovement, 0.05);
 
   // Moderate growth
-  let targetScale = map(proximity, 0, 1, 0.8, 1.2);
+  let targetScale = map(proximity, 0, 1, 1.0, 1.4);
+
   scaleAmount = lerp(scaleAmount, targetScale, 0.05);
 
   // Stronger reflections towards the sides
   let targetLight = map(abs(trackedX - width / 2), 0, width / 2, 1.2, 5);
+
   lightStrength = lerp(lightStrength, targetLight, 0.08);
 
   // Local arrays
   let currentX = [];
   let currentY = [];
+
+  // Precalculated droplet properties
+  let rotationCos = [];
+  let rotationSin = [];
+  let currentRadius = [];
+  let radiusSquared = [];
+  let influenceRange = [];
 
   // ========================================
   // ORGANIC WATER MOVEMENT
@@ -109,7 +153,6 @@ function draw() {
 
   for (let i = 0; i < num; i++) {
 
-    // Increased automatic movement
     let driftX = map(noise(i * 0.2, time), 0, 1, -85, 85);
 
     let driftY = map(noise(i * 0.2 + 500, time), 0, 1, -120, 120);
@@ -117,6 +160,19 @@ function draw() {
     currentX[i] = lerp(startX[i], targetX[i], merge) + movement + driftX;
 
     currentY[i] = lerp(startY[i], targetY[i], merge) + driftY;
+
+    // Calculate rotation only once per frame
+    let angle = direction[i] + sin(time + i) * 0.4;
+
+    rotationCos[i] = cos(angle);
+    rotationSin[i] = sin(angle);
+
+    // Calculate radius only once per frame
+    currentRadius[i] = radius[i] * scaleAmount;
+
+    radiusSquared[i] = currentRadius[i] * currentRadius[i];
+
+    influenceRange[i] = radiusSquared[i] * 64;
   }
 
   // ========================================
@@ -145,25 +201,29 @@ function draw() {
 
       for (let i = 0; i < num; i++) {
 
-        let dx = waveX - currentX[i];
         let dy = waveY - currentY[i];
+
+        // Skip distant droplets vertically
+        if (dy * dy > influenceRange[i]) {
+          continue;
+        }
+
+        let dx = waveX - currentX[i];
 
         // Horizontal wrapping
         dx -= width * round(dx / width);
 
-        let r = radius[i] * scaleAmount;
-
-        // Ignore distant droplets
-        if (dx * dx + dy * dy > r * r * 64) {
+        // Skip distant droplets
+        if (dx * dx + dy * dy > influenceRange[i]) {
           continue;
         }
 
-        // Individual droplet rotation
-        let angle = direction[i] + sin(time + i) * 0.4;
+        let r = currentRadius[i];
 
-        let rotatedX = dx * cos(angle) - dy * sin(angle);
+        // Use precalculated rotation
+        let rotatedX = dx * rotationCos[i] - dy * rotationSin[i];
 
-        let rotatedY = dx * sin(angle) + dy * cos(angle);
+        let rotatedY = dx * rotationSin[i] + dy * rotationCos[i];
 
         // Stretch the water droplet
         let stretch = deformation[i];
@@ -182,7 +242,7 @@ function draw() {
         // Deformed distance field
         let distanceSquared = shapeX * shapeX + shapeY * shapeY + 1;
 
-        let influence = r * r / distanceSquared;
+        let influence = radiusSquared[i] / distanceSquared;
 
         let strength = influence * influence;
 
@@ -192,86 +252,89 @@ function draw() {
         gradientY -= 4 * strength * dy / distanceSquared;
       }
 
+      // Skip empty areas
+      if (field <= 0.65) {
+        continue;
+      }
+
       // ====================================
       // LIQUID GLASS SHADING
       // ====================================
 
-      if (field > 0.65) {
+      // Simulated curved water surface
+      let normalX = -gradientX * 25 / (1 + field);
+      let normalY = -gradientY * 25 / (1 + field);
+      let normalZ = 1;
 
-        // Simulated curved water surface
-        let normalX = -gradientX * 25 / (1 + field);
-        let normalY = -gradientY * 25 / (1 + field);
-        let normalZ = 1;
+      let length = sqrt(normalX ** 2 + normalY ** 2 + normalZ ** 2);
 
-        let length = sqrt(normalX ** 2 + normalY ** 2 + normalZ ** 2);
+      normalX /= length;
+      normalY /= length;
+      normalZ /= length;
 
-        normalX /= length;
-        normalY /= length;
-        normalZ /= length;
+      // Light follows the tracked person
+      let lightX = trackedX - x;
+      let lightY = height / 2 - y;
+      let lightZ = lightHeight;
 
-        // Light follows the tracked person
-        let lightX = trackedX - x;
-        let lightY = height / 2 - y;
-        let lightZ = lightHeight;
+      // Calculate distance before normalization
+      let lightDistanceSquared = lightX * lightX + lightY * lightY;
 
-        let lightLength = sqrt(lightX ** 2 + lightY ** 2 + lightZ ** 2);
+      let lightLength = sqrt(lightDistanceSquared + lightZ * lightZ);
 
-        lightX /= lightLength;
-        lightY /= lightLength;
-        lightZ /= lightLength;
+      lightX /= lightLength;
+      lightY /= lightLength;
+      lightZ /= lightLength;
 
-        // Diffuse light
-        let diffuse = max(0, normalX * lightX + normalY * lightY + normalZ * lightZ);
+      // Diffuse light
+      let diffuse = max(0, normalX * lightX + normalY * lightY + normalZ * lightZ);
 
-        // Specular reflections
-        let halfX = lightX;
-        let halfY = lightY;
-        let halfZ = lightZ + 1;
+      // Specular reflections
+      let halfX = lightX;
+      let halfY = lightY;
+      let halfZ = lightZ + 1;
 
-        let halfLength = sqrt(halfX ** 2 + halfY ** 2 + halfZ ** 2);
+      let halfLength = sqrt(halfX ** 2 + halfY ** 2 + halfZ ** 2);
 
-        halfX /= halfLength;
-        halfY /= halfLength;
-        halfZ /= halfLength;
+      halfX /= halfLength;
+      halfY /= halfLength;
+      halfZ /= halfLength;
 
-        let reflection = max(0, normalX * halfX + normalY * halfY + normalZ * halfZ);
+      let reflection = max(0, normalX * halfX + normalY * halfY + normalZ * halfZ);
 
-        let highlight = pow(reflection, 24);
+      let highlight = pow(reflection, 24);
 
-        // Distance from the light source
-        let lightDistance = dist(trackedX, height / 2, x, y);
+      // Distance from the light source
+      let falloff = 1 / (1 + lightDistanceSquared / (lightRange * lightRange));
 
-        let falloff = 1 / (1 + (lightDistance / lightRange) ** 2);
+      // Internal water reflections
+      let caustic = noise(waveX * 0.035, waveY * 0.035, time);
 
-        // Internal water reflections
-        let caustic = noise(waveX * 0.035, waveY * 0.035, time);
+      caustic = pow(caustic, 4);
 
-        caustic = pow(caustic, 4);
+      // Soft boundary without outlines
+      let edge = constrain((field - 0.65) * 2, 0, 1);
 
-        // Soft outer boundary without outlines
-        let edge = constrain((field - 0.65) * 2, 0, 1);
+      // Bright liquid glass reflections
+      let light = 0.25 + diffuse * 0.65 + highlight * lightStrength * falloff * 2.5 + caustic * 1.2;
 
-        // Increased light intensity
-        let light = 0.25 + diffuse * 0.65 + highlight * lightStrength * falloff * 2.5 + caustic * 1.2;
+      light = constrain(light, 0, 1);
 
-        light = constrain(light, 0, 1);
+      // Point brightness
+      let brightness = map(light, 0, 1, 40, 255);
 
-        // Brighter white points
-        let brightness = map(light, 0, 1, 40, 255);
+      // Adaptive point diameter
+      let size = map(light, 0, 1, 1.2, spacing * 0.98);
 
-        // Point diameter
-        let size = map(light, 0, 1, 1.2, spacing * 0.98);
+      size *= edge;
 
-        size *= edge;
+      // Slightly organic point placement
+      let px = x + noise(x * 0.1, y) * 0.6;
+      let py = y + noise(x, y * 0.1) * 0.6;
 
-        // Slightly organic point placement
-        let px = x + noise(x * 0.1, y) * 0.6;
-        let py = y + noise(x, y * 0.1) * 0.6;
-
-        // Draw round points only
-        fill(brightness);
-        circle(px, py, size);
-      }
+      // Draw round points only
+      fill(brightness);
+      circle(px, py, size);
     }
   }
 
@@ -291,6 +354,9 @@ function draw() {
     text("Y: " + trackedY.toFixed(2), 15, 45);
     text("Merge: " + merge.toFixed(2), 15, 65);
     text("Light: " + lightStrength.toFixed(2), 15, 85);
-    text("FPS: " + frameRate().toFixed(0), 15, 105);
+    text("FPS: " + frameRate().toFixed(1), 15, 105);
+    text("Average FPS: " + currentFPS.toFixed(1), 15, 125);
+    text("Spacing: " + spacing, 15, 145);
+    text("Target FPS: " + targetFPS, 15, 165);
   }
 }
