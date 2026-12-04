@@ -6,12 +6,20 @@
 //   poster.vw / poster.vh    1% of viewport width / height
 
 // ---------- Einstellungen zum Herumspielen ----------
-// Ebenen wechseln sich ab: schwarzer Hintergrund / weisser Hintergrund.
-// Immer eine GERADE Anzahl, sonst stossen beim endlosen Wiederholen zwei gleiche aufeinander.
-const LAYER_FILES = ['1_dandelion_schwarz.png', '2_wirbel_weiss.png', '3_tropfen_schwarz.png',
-                     '4_schnur_weiss.png', '5_hand_schwarz.png', '6_finger_weiss.png'];
-const WINDOW_X = 0.5, WINDOW_Y = 0.45; // Mitte des Fensters (Anteil von Breite / Höhe)
-const STEP = 0.62;           // Grösse der nächsten Ebene im Verhältnis zur vorherigen
+// Die Ebenen (abwechselnd schwarzer / weisser Hintergrund – immer eine GERADE Anzahl).
+// Jede Ebene hat ihr Fenster an einer anderen Stelle:
+//   x, y = obere linke Ecke des Fensters, s = seine Grösse (Anteil der Ebene)
+// Achtung: diese Zahlen müssen zum Loch im jeweiligen Bild passen.
+const LAYERS = [
+  { file: '1_dandelion_schwarz.png', x: 0.4300, y: 0.0400, s: 0.4600 },
+  { file: '2_wirbel_weiss.png', x: 0.1000, y: 0.4800, s: 0.4800 },
+  { file: '3_tropfen_schwarz.png', x: 0.4200, y: 0.4100, s: 0.4400 },
+  { file: '4_schnur_weiss.png', x: 0.1300, y: 0.0600, s: 0.4600 },
+  { file: '5_hand_schwarz.png', x: 0.4100, y: 0.4900, s: 0.4400 },
+  { file: '6_finger_weiss.png', x: 0.1500, y: 0.1500, s: 0.5000 },
+];
+const BLEED = 0.07;          // Beschnitt: die Bilder sind links und rechts je 7 % breiter als das Plakat
+                             // (versteckt unter dem Rahmen; verhindert Lücken beim seitlichen Gehen)
 const LEVELS = 2.5;          // wie viele Ebenen man hineinzoomt, wenn man ganz nah kommt
 const AUTO_SPEED = 0.0012;   // langsames Hineinzoomen von selbst (0 = aus)
 const PARALLAX = 0.08;       // Tiefe beim seitlichen Gehen (Anteil der Breite)
@@ -32,37 +40,49 @@ async function setup() {
   pixelDensity(PIXEL_DENSITY);
   prevX = poster.position.x;
   prevY = poster.position.y;
-  for (let f of LAYER_FILES) layers.push(await loadImage(f));
+  for (let L of LAYERS) layers.push(await loadImage(L.file));
 }
 
 function draw() {
   background(255);
-  if (layers.length < LAYER_FILES.length || layers.some((l) => l.width < 10)) return;
+  if (layers.length < LAYERS.length || layers.some((l) => l.width < 10)) return;
   readPerson();
 
   auto += AUTO_SPEED;
   let z = auto + person.near * LEVELS;   // wie tief man gerade drin ist (in Ebenen)
-  // Fluchtpunkt: der Punkt, der beim Zoomen stehen bleibt. Weil das Fenster nicht
-  // genau in der Mitte liegt, ist er nicht die Fenstermitte (sonst passt die innere
-  // Ebene nicht genau ins Fenster).
-  let fx = (WINDOW_X - STEP / 2) / (1 - STEP);
-  let fy = (WINDOW_Y - STEP / 2) / (1 - STEP);
   let shift = (person.x - 0.5) * PARALLAX * width;
+  let n = floor(z), f = z - n;           // n = aktuelle Ebene, f = wie weit schon Richtung Fenster
+  let N = LAYERS.length;
+  let cur = LAYERS[((n % N) + N) % N];
 
-  // Welche Ebenen sind sichtbar? Von der tiefsten (klein) bis zur vordersten.
-  // Das Fenster hat die Form des Plakats: die nächste Ebene passt genau hinein.
-  // Die vorderste Ebene ist so gross, dass ihr Fenster den ganzen Screen füllt,
-  // wenn sie verschwindet → kein Springen, kein Ausblenden.
-  let k0 = floor(z), k1 = floor(z) + 9;
+  // «Kamera»: zoomt in der aktuellen Ebene auf ihr Fenster zu.
+  // Sie läuft auf den Punkt zu, der beim Zoomen stillsteht – so landet sie genau im Fenster.
+  let fx = cur.x / (1 - cur.s), fy = cur.y / (1 - cur.s);
+  let cs = pow(cur.s, f);                 // Grösse des sichtbaren Ausschnitts (1 → s)
+  let camX = fx * (1 - cs), camY = fy * (1 - cs);
+
+  // Lage aller sichtbaren Ebenen in der aktuellen Ebene: jede steckt im Fenster der vorherigen
+  let list = [];
+  let T = { x: 0, y: 0, s: 1 };
+  for (let k = n; k < n + 12; k++) {
+    let L = LAYERS[((k % N) + N) % N];
+    let sw = (T.s / cs) * width;          // Breite auf dem Screen
+    if (sw < 2) break;
+    list.push({ img: layers[((k % N) + N) % N], T: { ...T } });
+    T = { x: T.x + T.s * L.x, y: T.y + T.s * L.y, s: T.s * L.s }; // nächste Ebene im Fenster
+  }
+
+  // von der tiefsten zur vordersten zeichnen
   imageMode(CORNER);
-  for (let k = k1; k >= k0; k--) {
-    let s = pow(STEP, k - z);            // Massstab dieser Ebene (vorderste: 1 … 1/STEP)
-    if (s * width < 2) continue;         // zu klein, sieht man nicht
-    let img = layers[((k % layers.length) + layers.length) % layers.length];
-    // Parallaxe: vordere Ebenen verschieben sich mehr als hintere
-    let ox = shift * (s - pow(STEP, k1 - z));
-    let w = width * s, h = height * s;
-    image(img, fx * width * (1 - s) + ox, fy * height * (1 - s), w, h);
+  for (let i = list.length - 1; i >= 0; i--) {
+    let e = list[i];
+    let sc = e.T.s / cs;                    // Massstab auf dem Screen
+    // Tiefe: grosse (vordere) Ebenen verschieben sich mehr als kleine (hintere).
+    // (sc - 1) ist beim Ebenenwechsel stetig → kein Springen.
+    let ox = shift * (sc - 1);
+    // mit Beschnitt zeichnen: das Bild ist links und rechts um BLEED breiter
+    image(e.img, ((e.T.x - camX) / cs - BLEED * sc) * width + ox, ((e.T.y - camY) / cs) * height,
+          sc * width * (1 + 2 * BLEED), sc * height);
   }
 
   if (showDebug) drawDebug(z);
