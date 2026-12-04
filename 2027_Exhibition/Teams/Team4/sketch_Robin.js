@@ -89,3 +89,4 @@ function draw() {
     circle(x + cellsDivision[i] / 2, y, cellsSize[i] + pulse + growth);
   }
 }
+//
