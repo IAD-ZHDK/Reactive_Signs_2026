@@ -1,5 +1,12 @@
 // =====================================================================
-// I CONTAIN MULTITUDES  -  v6  "LIVE"  (RealSense via the poster library)
+// I CONTAIN MULTITUDES  -  v6.1  "LIVE / ZOOM"  (RealSense via the poster library)
+//
+// CHANGES IN v6.1
+//   - Floorplan y is flipped (camera placement): CFG.map.nearIsY0 = false.
+//   - Scale is reversed: walking closer = zooming in the microscope.
+//     Close = few LARGE cells on the dark (darkfield) background,
+//     far = many SMALL cells on white. Line weight, wobble and warp follow
+//     the zoom, so large cells also get heavier, slower contours.
 // p5.js 1.x + the Reactive Signs poster library (createPosterCanvas, poster.*).
 // Still runs standalone in the p5 editor (480 x 1200, mouse = visitor).
 //
@@ -16,8 +23,9 @@
 //                plus heavy-tailed kicks).
 //   2  SCALE     cell size is set by proximity, and the population follows it
 //                through real division and fusion (with hysteresis):
-//                far = few large cells (macro), close = many small ones (micro).
-//                Approach and the cells first contract, then multiply.
+//                close = few large cells (zoomed in, macro), far = many small
+//                ones (zoomed out, micro). Approach and the cells first swell,
+//                then fuse.
 //   3  INVASION  the visitor is an outside force that enters the screen from
 //                the bottom edge as they approach. It pushes, stains (inks) and
 //                thickens the membranes it touches, and floods the field with
@@ -31,8 +39,9 @@
 //   torn horizontal streaks in chaos), so motion leaves a texture.
 //
 // FLOORPLAN MAPPING (see CFG.map, all in one place)
-//   tracked y   top of floorplan = close to the screen = INVASION (micro)
-//               bottom           = far              = OBSERVATION (macro, idle)
+//   tracked y   close to the screen = INVASION (zoomed in: large cells, dark)
+//               far                 = OBSERVATION (zoomed out: small cells, white)
+//               (mouse test: the BOTTOM edge of the canvas = at the screen)
 //   tracked x   left = HARMONY, right = CHAOS
 //   movement    erratic movement (high acceleration) adds chaos, smooth
 //               movement takes a little away. Position stays the main driver.
@@ -63,14 +72,14 @@ const CFG = {
   seed: 1907,                 // seeded randomness: the same seed = the same opening state
 
   // --- FLOORPLAN MAPPING + CALIBRATION ------------------------------
-  // ASSUMPTION: poster.posNormal follows the floorplan drawing:
+  // With the camera in its final position, poster.posNormal reads:
   //   x: 0 = visitor's left (harmony) .. 1 = right (chaos)
-  //   y: 0 = at the screen (invasion) .. 1 = far away (observation)
-  // v4 assumed the opposite for y (bottom = close). Check on site with the
-  // HUD: walk up to the screen and watch "prox" rise. If it falls, set
-  // nearIsY0 to false. If left/right are swapped, set flipX to true.
+  //   y: 1 = at the screen (invasion) .. 0 = far away (observation)
+  // Check on site with the HUD: walk up to the screen and watch "prox"
+  // rise. If it falls, set nearIsY0 back to true. If left/right are
+  // swapped, set flipX to true.
   map: {
-    nearIsY0: true,           // true: posNormal.y = 0 is closest to the screen
+    nearIsY0: false,          // false: posNormal.y = 1 is closest to the screen (flipped camera)
     flipX: false,             // true: mirror the horizontal axis (camera faces the room)
     roomX: [0.06, 0.94],      // posNormal.x range that really occurs -> stretched to 0..1
     roomY: [0.06, 0.94],      // posNormal.y range that really occurs -> stretched to 0..1
@@ -110,7 +119,7 @@ const CFG = {
 
   // --- IDLE (nobody tracked) -------------------------------------------
   idle: {
-    prox: 0.04,               // observation: macro
+    prox: 0.04,               // observation: zoomed out (many small cells)
     proxBreath: 0.05,         // slow breathing of the scale
     chaos: 0.38,              // slightly towards harmony
     chaosWander: 0.22,        // slow drift between the sides
@@ -119,8 +128,8 @@ const CFG = {
 
   // --- CELLS --------------------------------------------------------------
   cells: {
-    macroR: 0.17,             // cell radius when far (fraction of the screen width)
-    microR: 0.05,             // cell radius when close
+    macroR: 0.17,             // cell radius when CLOSE: zoomed in (fraction of the screen width)
+    microR: 0.05,             // cell radius when FAR: zoomed out
     coverage: 0.26,           // fraction of the screen covered by cells -> target count
     minCells: 5,
     maxCells: 64,             // hard cap (shader array size follows this)
@@ -198,9 +207,9 @@ const CFG = {
   look: {
     paperWhite: true,         // true = black ink on white; false = inverted
     gridTarget: 160,          // dither pixels across the width (lower = chunkier)
-    lineMacro: 1.25,          // membrane half-width in dither pixels, far
-    lineMicro: 0.62,          // ... close
-    warpMacro: 0.030,         // organic wobble of the whole field (widths), far
+    lineMacro: 1.25,          // membrane half-width in dither pixels, zoomed in (close)
+    lineMicro: 0.62,          // ... zoomed out (far)
+    warpMacro: 0.030,         // organic wobble of the whole field (widths), zoomed in (close)
     warpMicro: 0.012,
     wobble: 0.10,             // contour irregularity (x cell radius), harmony
     wobbleChaos: 0.24,        //  ... chaos
@@ -662,8 +671,8 @@ function updateState(dt) {
   S.iR = minDim * mix(CFG.visitor.radiusFar, CFG.visitor.radiusNear, S.prox);
 }
 
-// log interpolation: perceptually even shrinking from macro to micro
-function radiusFor(prox) { return minDim * CFG.cells.macroR * Math.pow(CFG.cells.microR / CFG.cells.macroR, prox); }
+// ZOOM: closer = larger. Log interpolation = perceptually even growth from micro to macro.
+function radiusFor(prox) { return minDim * CFG.cells.microR * Math.pow(CFG.cells.macroR / CFG.cells.microR, prox); }
 function targetCount(r) {
   const C = CFG.cells;
   return Math.max(C.minCells, Math.min(C.maxCells, C.coverage * WW * HH / (Math.PI * r * r)));
@@ -971,12 +980,12 @@ function renderShader() {
   Sh.setUniform('uChaos', ch);
   Sh.setUniform('uDark', S.presence * sstep(Vc.darkStart, 1, pr) * Vc.dark);
   Sh.setUniform('uI', [S.ix, S.iy, S.iR, S.presence * pr]);
-  Sh.setUniform('uLineW', gs * mix(L.lineMacro, L.lineMicro, pr));
+  Sh.setUniform('uLineW', gs * mix(L.lineMicro, L.lineMacro, pr));      // zoomed in = heavier line
   Sh.setUniform('uThick', Vc.thicken);
   Sh.setUniform('uKCell', rB * L.smoothJoin);
   Sh.setUniform('uKWall', rB * 0.35);
-  Sh.setUniform('uWarp', minDim * mix(L.warpMacro, L.warpMicro, pr) * (1 + ch * 0.8));
-  Sh.setUniform('uWarpF', mix(1.6, 5.0, pr) * (1 + ch * 0.6) / minDim);
+  Sh.setUniform('uWarp', minDim * mix(L.warpMicro, L.warpMacro, pr) * (1 + ch * 0.8));
+  Sh.setUniform('uWarpF', mix(5.0, 1.6, pr) * (1 + ch * 0.6) / minDim);   // zoomed in = broad, slow wobble
   Sh.setUniform('uWob', rB * mix(L.wobble, L.wobbleChaos, ch));
   Sh.setUniform('uWobF', 1 / (rB * mix(0.9, 0.42, ch)));
   Sh.setUniform('uFringe', ch * ch * L.fringe);

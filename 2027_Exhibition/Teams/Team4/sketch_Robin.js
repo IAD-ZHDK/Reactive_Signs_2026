@@ -15,7 +15,7 @@ let deformation = [];
 let direction = [];
 
 // Droplet settings
-let num = 60;
+let num = 40;
 
 let minSize = 6;
 let maxSize = 22;
@@ -25,7 +25,7 @@ let scaleAmount = 1;
 let movement = 0;
 
 // Point settings
-let spacing = 4;
+let spacing = 6;
 
 // Light settings
 let lightHeight = 120;

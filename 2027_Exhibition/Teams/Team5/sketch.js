@@ -5,228 +5,184 @@
 //   poster.posNormal.x / .y  same, normalised 0..1
 //   poster.vw / poster.vh    1% of viewport width / height
 
-// 画面状态
-let chromosomeX = 0;
-let chromosomeDepth = 0;
-let middleShadowX = 0;
-let backShadowX = 0;
+// REACTIVE SIGNS – "Multitude" (atoms + X chromosome)  |  VERSION FOR THE SCREEN
+// Put this into  2027_Exhibition/Teams/TeamX/sketch.js
+// Black & white. Tracking comes ONLY from poster.posNormal (0..1),
+// x = left <-> right, y = toward <-> away from the screen (depth).
+//
+// FORWARD  : the multitude gathers into a narrow, calm, sharp X, links grow
+// BACKWARD : the X dissolves, atoms drift apart, fewer links
+// LEFT/RIGHT: the X leans toward the person
+// ALWAYS   : atoms near the person are drawn in and glow, moving sends out pulse rings
 
-const chromosomeParticles = createChromosomeParticles();
+// If "forward" turns out to be mirrored on the real screen, set this to false.
+const FORWARD_IS_TOP = true;
+const showDebug = false;
+
+function setup() {
+  createPosterCanvas();
+  initSketch();
+}
+
+function readInput() {
+  tx = poster.posNormal.x;
+  ty = poster.posNormal.y;
+}
+
+// ================= shared core (identical in both versions) =================
+const N = 300;                 // number of atoms (the "multitude")
+let nodes = [];
+let rings = [];
+let tx = 0.5, ty = 0.5;        // target position (0..1)
+let sx = 0.5, sy = 0.5;        // smoothed position
+let psx = 0.5, psy = 0.5;      // previous smoothed position
+let lastSpawn = 0;
+
+function initSketch() {
+  randomSeed(7);
+  noiseSeed(7);
+  buildNodes();
+  background(0);
+}
+
+// Layout: an X made of two crossing double strands + free atoms
+function buildNodes() {
+  nodes = [];
+  const W = width, H = height;
+  const k = W / 480;
+  for (let i = 0; i < N; i++) {
+    let hx, hy;
+    if (random() < 0.22) {
+      hx = random(-W / 2, W / 2);       // free atoms over the whole poster
+      hy = random(-H / 2, H / 2);
+    } else {
+      const arm = floor(random(4));
+      const dirx = arm % 2 === 0 ? -1 : 1;
+      const diry = arm < 2 ? -1 : 1;
+      const t = pow(random(), 1.3);                  // denser near the centre
+      const ex = dirx * 0.36 * W;
+      const ey = diry * 0.44 * H;
+      const bow = sin(t * PI) * 26 * k * dirx * diry; // slightly curved arms
+      const strand = random() < 0.5 ? -1 : 1;        // two chromatids
+      let off = (strand * (10 + t * 16) + randomGaussian() * 5) * k;
+      off *= constrain(t * 6, 0.3, 1);               // pinch at the centromere
+      hx = ex * t + bow + off;
+      hy = ey * t + randomGaussian() * 6 * k;
+    }
+    const r = random();
+    const size = r < 0.7 ? random(3, 5) : r < 0.95 ? random(6, 9) : random(12, 16);
+    nodes.push({
+      hx, hy,
+      x: W / 2 + hx,
+      y: H / 2 + hy,
+      size,
+      atom: size >= 6,
+      seed: random(1000),
+      phase: random(TWO_PI),
+      spd: random(0.01, 0.035) * (random() < 0.5 ? -1 : 1),
+      boost: 0
+    });
+  }
+}
+
+function dz(a) {                // small dead zone around the centre
+  const t = 0.08;
+  return abs(a) < t ? 0 : (a - Math.sign(a) * t) / (1 - t);
+}
 
 function draw() {
-  background(0, 50);
+  const W = width, H = height;
+  const k = W / 480;            // scale factor so line widths follow the screen size
 
-  // 直接读取人的位置
-  const trackedX = poster.position.x;
-  const trackedY = poster.posNormal.y;
+  readInput();
+  psx = sx; psy = sy;
+  sx = lerp(sx, tx, 0.07);
+  sy = lerp(sy, ty, 0.07);
 
-  // 左右位置映射到 -1 ～ 1，前后位置映射到 0 ～ 1
-  const targetX = Number.isFinite(trackedX)
-    ? constrain(map(trackedX, 0, width, -1, 1), -1, 1)
-    : chromosomeX;
+  background(0, 40);            // translucent black -> soft trails
 
-  const targetDepth = Number.isFinite(trackedY)
-    ? constrain(trackedY, 0, 1)
-    : chromosomeDepth;
+  const t = millis() * 0.001;
+  const u = dz((FORWARD_IS_TOP ? -(sy - 0.5) : (sy - 0.5)) * 2); // +1 forward, -1 backward
+  const v = dz((sx - 0.5) * 2);                                   // -1 left, +1 right
+  const px = sx * W, py = sy * H;                                 // person on the poster
+  const R = 260 * k;                                              // attraction radius
 
-  const time = millis() / 1000;
-  const dt = Math.min(deltaTime / 1000, 0.15);
+  const sc = (1 - 0.4 * u) * (1 + 0.02 * sin(t * 0.8));          // breathing + contract/expand
+  const squeeze = 1 - 0.25 * u;
+  const amp = (14 - 8 * u) * k;                                   // calm when forward
+  const shear = 0.3 * v;
 
-  // 白色主体先动，两层灰影依次追上
-  const follow = (seconds) => 1 - Math.exp(-dt / seconds);
+  // ---- update atoms ----
+  for (const n of nodes) {
+    let lx = n.hx * sc * squeeze;
+    let ly = n.hy * sc;
+    lx += ly * shear;
+    lx += (noise(n.seed, t * 0.15) - 0.5) * 2 * amp;
+    ly += (noise(n.seed + 100, t * 0.15) - 0.5) * 3 * amp;
 
-  chromosomeX += (targetX - chromosomeX) * follow(0.055);
-  chromosomeDepth += (targetDepth - chromosomeDepth) * follow(0.2);
-  middleShadowX += (chromosomeX - middleShadowX) * follow(0.43);
-  backShadowX += (middleShadowX - backShadowX) * follow(0.65);
+    let tgtX = W / 2 + lx;
+    let tgtY = H / 2 + ly;
 
-  // 前段走位用于观察完整的 X，继续靠近才进入粒子
-  const progress = constrain((chromosomeDepth - 0.32) / 0.65, 0, 1);
-  const dive = progress * progress * (3 - 2 * progress);
-  const zoom = 1 + 3.4 * dive * dive;
-
-  // 用 600 × 1500 的设计坐标，适配 1 : 2.5 的海报
-  const ctx = drawingContext;
-  const posterScale = Math.min(width / 600, height / 1500);
-
-  ctx.save();
-  ctx.translate(
-    (width - 600 * posterScale) / 2,
-    (height - 1500 * posterScale) / 2
-  );
-  ctx.scale(posterScale, posterScale);
-
-  // 以 X 的交叉点为缩放中心
-  ctx.save();
-  ctx.translate(300, 624);
-  ctx.scale(zoom, zoom);
-  ctx.translate(-300, -624);
-  ctx.globalAlpha = Math.max(0, 1 - dive * 2.2);
-
-  if (ctx.globalAlpha > 0.001) {
-    const backOffset = backShadowX - chromosomeX;
-    const middleOffset = middleShadowX - chromosomeX;
-
-    if (Math.abs(backOffset) > 0.008) {
-      drawStrands(ctx, backShadowX, time, "#616161", 72 * backOffset);
+    const d = dist(tgtX, tgtY, px, py);
+    n.boost = 0;
+    if (d < R) {
+      const f = 1 - d / R;
+      tgtX += (px - tgtX) * f * f * 0.35;
+      tgtY += (py - tgtY) * f * f * 0.35;
+      n.boost = f;
     }
-
-    if (Math.abs(middleOffset) > 0.008) {
-      drawStrands(ctx, middleShadowX, time, "#ababab", 50 * middleOffset);
-    }
-
-    drawStrands(ctx, chromosomeX, time, "#ffffff", 0);
+    n.x = lerp(n.x, tgtX, 0.08);
+    n.y = lerp(n.y, tgtY, 0.08);
+    n.phase += n.spd;
   }
 
-  ctx.restore();
-
-  if (dive > 0) {
-    drawRoundParticles(ctx, dive, zoom, time);
-  }
-
-  ctx.restore();
-}
-
-// 越靠近下端，左右走位带来的长短变化越明显
-function legOffset(arm, x, distanceFromCenter) {
-  const progress = Math.max(0, distanceFromCenter / 0.6);
-  const amount = arm * x > 0 ? 228 : 110;
-  return -arm * x * amount * progress * progress;
-}
-
-function drawStrands(ctx, x, time, color, offset) {
-  const z = chromosomeDepth;
-  ctx.strokeStyle = color;
-
-  for (const arm of [-1, 1]) {
-    for (let strand = 0; strand < 44; strand++) {
-      const p = strand / 43;
-      const phase = p * 6.283;
-
-      ctx.beginPath();
-
-      for (let i = 0; i <= 165; i++) {
-        const u = i / 165;
-        const v = u - 0.4;
-        const envelope = Math.pow(Math.sin(Math.PI * u), 0.28);
-        const pinch = 0.24 + 0.76 * Math.min(1, Math.abs(v) * 8);
-        const wave = phase + u * (12 + 3 * z) + x * 1.6 + time * 0.18;
-
-        const center =
-          300 + arm * (14 + Math.abs(v) * 355)
-          + x * 48 * Math.sin(u * 5) * arm;
-
-        const shadowShift =
-          48 * Math.tanh(offset / 48)
-          * (0.2 + 0.8 * Math.pow(Math.abs(v) / 0.6, 0.8));
-
-        const px =
-          center + shadowShift + envelope * pinch
-          * ((p - 0.5) * (58 + 85 * z) + Math.cos(wave) * (20 + 53 * z));
-
-        const py =
-          120 + u * 1260
-          + envelope * Math.sin(wave) * (6 + 22 * z)
-          + legOffset(arm, x, v);
-
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-
-      ctx.lineWidth = strand % 9 < 3 ? 1.9 : 1.35;
-      ctx.stroke();
-    }
-  }
-}
-
-// 每个粒子都有固定的起点、深度和尺寸，缩小时能聚回线束
-function createChromosomeParticles() {
-  const particles = [];
-  let seed = 31907;
-
-  function randomUnit() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  }
-
-  // 2 侧 × 44 束 × 75 个圆点 = 6,600 个粒子
-  for (const arm of [-1, 1]) {
-    for (let strand = 0; strand < 44; strand++) {
-      for (let i = 0; i < 75; i++) {
-        const u = (i + randomUnit()) / 75;
-        const v = u - 0.4;
-        const depth = randomUnit();
-        const envelope = Math.pow(Math.sin(Math.PI * u), 0.28);
-        const pinch = 0.24 + 0.76 * Math.min(1, Math.abs(v) * 8);
-
-        particles.push({
-          arm,
-          u,
-          v,
-          p: strand / 43,
-          weight: envelope * pinch,
-          dx: (randomUnit() - 0.5) * 710,
-          dy: (randomUnit() - 0.5) * 980,
-          depth,
-          phase: randomUnit() * Math.PI * 2
-        });
+  // ---- links (thick enough for the screen, max 4 per atom) ----
+  const maxD = (95 + 40 * u) * k;
+  const cnt = new Array(N).fill(0);
+  strokeCap(ROUND);
+  for (let i = 0; i < N; i++) {
+    const a = nodes[i];
+    for (let j = i + 1; j < N; j++) {
+      if (cnt[i] >= 4) break;
+      if (cnt[j] >= 4) continue;
+      const b = nodes[j];
+      if (abs(a.x - b.x) > maxD) continue;
+      const dd = dist(a.x, a.y, b.x, b.y);
+      if (dd < maxD) {
+        const f = dd / maxD;
+        const boost = max(a.boost, b.boost);
+        stroke(255, map(f, 0, 1, 217, 38) + boost * 38);
+        strokeWeight(map(f, 0, 1, 3.4, 2) * k);
+        line(a.x, a.y, b.x, b.y);
+        cnt[i]++; cnt[j]++;
       }
     }
   }
 
-  // 远处的先画，近处的后画
-  particles.sort((a, b) => a.depth - b.depth);
-  return particles;
-}
-
-function drawRoundParticles(ctx, dive, zoom, time) {
-  const x = chromosomeX;
-  const z = chromosomeDepth;
-  const spread = Math.pow(dive, 1.35);
-
-  ctx.fillStyle = "#ffffff";
-
-  for (const particle of chromosomeParticles) {
-    const { arm, u, v, p, weight, dx, dy, depth, phase } = particle;
-
-    const wave = p * 6.283 + u * (12 + 3 * z) + x * 1.6 + time * 0.18;
-
-    const strandX =
-      arm * (14 + Math.abs(v) * 355)
-      + x * 48 * Math.sin(u * 5) * arm
-      + weight * ((p - 0.5) * (58 + 85 * z)
-      + Math.cos(wave) * (20 + 53 * z));
-
-    const strandY =
-      1260 * v
-      + weight * Math.sin(wave) * (6 + 22 * z)
-      + legOffset(arm, x, v);
-
-    const perspective = 1 / (1 - 0.76 * dive * depth);
-
-    const px = 300 + perspective * (
-      strandX * zoom
-      + spread * (dx + 26 * Math.sin(time * 0.28 + phase) - x * 65 * depth)
-    );
-
-    const py = 624 + perspective * (
-      strandY * zoom
-      + spread * (dy + 32 * Math.cos(time * 0.24 + phase))
-    );
-
-    // 大多数是小点，少数是大颗粒
-    const sizeVariation = 0.6 + 2.3 * Math.pow(phase / (2 * Math.PI), 5);
-    const radius =
-      (0.9 + (0.65 + depth * 1.55) * dive * perspective) * sizeVariation;
-
-    if (px < -radius || px > 600 + radius ||
-        py < -radius || py > 1500 + radius) continue;
-
-    ctx.globalAlpha = Math.min(1, dive * 3.5) * (0.22 + 0.78 * depth);
-    ctx.beginPath();
-    ctx.arc(px, py, radius, 0, Math.PI * 2);
-    ctx.fill();
+  // ---- atoms ----
+  for (const n of nodes) {
+    const s = n.size * k * (1 + n.boost * 0.6);
+    noStroke();
+    fill(255, 30 + n.boost * 46);
+    circle(n.x, n.y, s * 2.6);                         // glow
+    fill(255);
+    circle(n.x, n.y, s);                               // nucleus
+    if (n.atom) {
+      noFill();
+      stroke(255, 178);
+      strokeWeight(2 * k);
+      circle(n.x, n.y, s * 2.6);                       // orbit
+      noStroke();
+      fill(255);
+      circle(n.x + cos(n.phase) * s * 1.3, n.y + sin(n.phase) * s * 1.3, 4 * k); // electron
+    }
   }
 
-  ctx.globalAlpha = 1;
+  if (showDebug) {
+    noStroke();
+    fill(255);
+    circle(px, py, 14 * k);
+    textSize(14 * k);
+    text('x ' + sx.toFixed(2) + '  y ' + sy.toFixed(2) + '  fwd ' + u.toFixed(2), 10 * k, 20 * k);
+  }
 }
