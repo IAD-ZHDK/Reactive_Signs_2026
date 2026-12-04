@@ -1,8 +1,10 @@
+// Reactive Signs 2026
+// Liquid Chrome Poster
 
 let blobs = [];
 
 // ==========================================
-// EINSTELLUNGEN
+// SETTINGS
 // ==========================================
 
 let blobCount = 12;
@@ -23,33 +25,28 @@ let damping = 0.985;
 let positionStrength = 0.0008;
 
 // Tracking
-let posterX = 0.5;
-let posterY = 0.5;
 let previousX = 0.5;
+let previousY = 0.5;
 
-let scrollPosition = 0;
+// Debugger
+let debug = false;
 
 // ==========================================
 // SETUP
 // ==========================================
 
 function setup() {
-  createCanvas(480, 1200);
+  createPosterCanvas();
   pixelDensity(1);
   noStroke();
 
   for (let i = 0; i < blobCount; i++) {
-    blobs.push(
-      createBlob(
-        random(width),
-        random(height)
-      )
-    );
+    blobs.push(createBlob(random(width), random(height)));
   }
 }
 
 // ==========================================
-// FLÜSSIGKEITSFORM
+// CREATE BLOBS
 // ==========================================
 
 function createBlob(x, y) {
@@ -69,29 +66,6 @@ function createBlob(x, y) {
 }
 
 // ==========================================
-// INPUT TRACKING
-// ==========================================
-
-function mouseMoved() {
-  posterX = constrain(mouseX / width, 0, 1);
-  posterY = constrain(mouseY / height, 0, 1);
-}
-
-function mouseDragged() {
-  posterX = constrain(mouseX / width, 0, 1);
-  posterY = constrain(mouseY / height, 0, 1);
-}
-
-function mouseWheel(event) {
-  scrollPosition += event.delta;
-  scrollPosition = constrain(scrollPosition, 0, height);
-
-  posterY = scrollPosition / height;
-
-  return false;
-}
-
-// ==========================================
 // DRAW
 // ==========================================
 
@@ -100,36 +74,24 @@ function draw() {
   background(0);
 
   // ========================================
-  // POSITION TRACKING
+  // CAMERA TRACKING
   // ========================================
 
-  let currentX = posterX;
-  let currentY = posterY;
+  let currentX = poster.posNormal.x;
+  let currentY = poster.posNormal.y;
 
-  // X-POSITION: CHROME-LICHT
-  let lightAngle = map(
-    currentX,
-    0,
-    1,
-    -PI,
-    PI
-  );
+  // X-position: Chrome lighting
+  let lightAngle = map(currentX, 0, 1, -PI, PI);
 
-  // Y-POSITION: GRÖSSE
-  let sizeFactor = map(
-    currentY,
-    0,
-    1,
-    minSize,
-    maxSize
-  );
+  // Y-position: Blob size
+  let sizeFactor = map(currentY, 0, 1, minSize, maxSize);
 
-  // BEWEGUNG
+  // Tracking movement
   let mx = currentX - previousX;
-  let my = 0;
+  let my = currentY - previousY;
 
   // ========================================
-  // FLÜSSIGKEITSBEWEGUNG
+  // LIQUID MOVEMENT
   // ========================================
 
   for (let b of blobs) {
@@ -140,19 +102,14 @@ function draw() {
     b.vx += dx * attraction;
     b.vy += dy * attraction;
 
-    b.vx += my * mouseInfluence;
+    b.vx += my * height * mouseInfluence;
     b.vy -= mx * width * mouseInfluence;
 
     b.vx += (b.homeX - b.x) * positionStrength;
     b.vy += (b.homeY - b.y) * positionStrength;
 
-    b.vx += sin(
-      frameCount * movementSpeed + b.seed
-    ) * 0.025;
-
-    b.vy += cos(
-      frameCount * movementSpeed + b.seed
-    ) * 0.025;
+    b.vx += sin(frameCount * movementSpeed + b.seed) * 0.025;
+    b.vy += cos(frameCount * movementSpeed + b.seed) * 0.025;
 
     b.vx *= damping;
     b.vy *= damping;
@@ -160,7 +117,7 @@ function draw() {
     b.x += b.vx;
     b.y += b.vy;
 
-    // RANDKOLLISIONEN
+    // Edge collisions
 
     if (b.x < 0 || b.x > width) {
       b.vx *= -1;
@@ -206,68 +163,41 @@ function draw() {
         let nx = -gradX;
         let ny = -gradY;
 
-        let normalLength = sqrt(
-          nx * nx + ny * ny
-        );
+        let normalLength = sqrt(nx * nx + ny * ny);
 
         if (normalLength > 0) {
           nx /= normalLength;
           ny /= normalLength;
         }
 
-        // LICHTRICHTUNG
+        // Light direction
 
         let lx = cos(lightAngle);
         let ly = sin(lightAngle);
 
-        let diffuse = max(
-          0,
-          nx * lx + ny * ly
-        );
+        let diffuse = max(0, nx * lx + ny * ly);
 
         let angle = atan2(ny, nx);
 
-        // REFLEXIONEN
+        // Reflections
 
-        let reflection = sin(
-          angle * 3 +
-          y * 0.018 +
-          frameCount * 0.008
-        );
+        let reflection = sin(angle * 3 + y * 0.018 + frameCount * 0.008);
 
-        let bands = sin(
-          angle * reflectionBands +
-          x * 0.009 +
-          lightAngle * 2
-        );
+        let bands = sin(angle * reflectionBands + x * 0.009 + lightAngle * 2);
 
-        // CHROME SHADING
+        // Chrome shading
 
-        let chrome =
-          35 +
-          pow(diffuse, 2) * 120 * chromeContrast +
-          pow(max(0, reflection), 8) * 100 +
-          bands * 35 * chromeContrast;
+        let chrome = 35 + pow(diffuse, 2) * 120 * chromeContrast + pow(max(0, reflection), 8) * 100 + bands * 35 * chromeContrast;
 
         chrome = constrain(chrome, 0, 255);
 
-        // KANTENWEICHHEIT
+        // Soft edges
 
-        let edge = constrain(
-          (field - 1) * 3,
-          0,
-          1
-        );
+        let edge = constrain((field - 1) * 3, 0, 1);
 
-        // DOT RENDERING
+        // Dot rendering
 
-        let dotSize = map(
-          chrome,
-          0,
-          255,
-          1,
-          spacing * 1.05
-        );
+        let dotSize = map(chrome, 0, 255, 1, spacing * 1.05);
 
         dotSize *= edge;
 
@@ -277,16 +207,23 @@ function draw() {
     }
   }
 
+  // Save tracking position
+
   previousX = currentX;
+  previousY = currentY;
+
+  // ========================================
+  // DEBUGGER
+  // ========================================
+
+  if (debug) {
+    fill(255, 0, 0);
+    circle(currentX * width, currentY * height, 20);
+
+    fill(255);
+    textSize(16);
+    text("X: " + currentX.toFixed(2), 20, 30);
+    text("Y: " + currentY.toFixed(2), 20, 50);
+    text("FPS: " + frameRate().toFixed(0), 20, 70);
+  }
 }
-
-// ==========================================
-// RESIZE
-// ==========================================
-
-function windowResized() {
-  // Posterformat beibehalten
-  resizeCanvas(480, 1200);
-}
-
-//Test
