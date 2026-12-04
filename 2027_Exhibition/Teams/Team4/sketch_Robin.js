@@ -1,92 +1,296 @@
-// Reactive Signs 2026 — write your poster here.
-// Robin's poster variant
-// Available from the poster library:
-//   poster.position.x / .y   tracked position (mouse fallback), in pixels
-//   poster.posNormal.x / .y  same, normalised 0..1
-//   poster.vw / poster.vh    1% of viewport width / height
-
 // Reactive Signs 2026
 // Robin's poster variant
+// Water — Liquid Glass
 
-// Global variables
-let cellsX = [];
-let cellsY = [];
-let cellsSize = [];
-let cellsDivision = [];
-let animationFrame = 0;
+// ==========================================
+// GLOBAL VARIABLES
+// ==========================================
 
-let cellCount = 300;
+let startX = [];
+let startY = [];
+let targetX = [];
+let targetY = [];
+let radius = [];
+let deformation = [];
+let direction = [];
+
+// Droplet settings
+let num = 60;
+
+let minSize = 6;
+let maxSize = 22;
+
+let merge = 0;
+let scaleAmount = 1;
+let movement = 0;
+
+// Point settings
+let spacing = 4;
+
+// Light settings
+let lightHeight = 120;
+let lightRange = 350;
+let lightStrength = 1;
+
+// Fluid settings
+let fluidSpeed = 0.025;
+let fluidStrength = 100;
+
+// Debugger
+let debug = false;
+
+// ==========================================
+// SETUP
+// ==========================================
 
 function setup() {
   createPosterCanvas();
-  fill(255, 15);
-  stroke(255, 120);
-  strokeWeight(1.5);
+  pixelDensity(1);
+  noStroke();
 
-  // Create cells
-  for (let i = 0; i < cellCount; i++) {
-    cellsX.push(random(width));
-    cellsY.push(random(height));
-    cellsSize.push(random(15, 40));
-    cellsDivision.push(0);
+  for (let i = 0; i < num; i++) {
+
+    startX[i] = random(30, width - 30);
+    startY[i] = random(30, height - 30);
+
+    targetX[i] = random(width * 0.3, width * 0.7);
+    targetY[i] = startY[i];
+
+    radius[i] = random(minSize, maxSize);
+
+    // Individual droplet deformation
+    deformation[i] = random(1.2, 2.5);
+    direction[i] = random(TWO_PI);
   }
 }
+
+// ==========================================
+// DRAW
+// ==========================================
 
 function draw() {
+
   background(0);
 
-  // Camera tracking
-  let trackedX = poster.position.x;
-  let trackedY = poster.position.y;
+  let time = frameCount * fluidSpeed;
 
-  // Proximity and interaction radius
-  let proximity = map(poster.posNormal.y, 0, 1, 1, 0);
-  let radius = map(proximity, 0, 1, 60, 350);
+  // ========================================
+  // CAMERA TRACKING
+  // ========================================
 
-  // Automatic animation
-  if (!poster.tracking) {
-    animationFrame++;
+  let trackedX = constrain(poster.posNormal.x, 0, 1) * width;
+  let trackedY = constrain(poster.posNormal.y, 0, 1);
+
+  // Distance from the screen
+  let proximity = 1 - trackedY;
+
+  // Merge when close, separate when far away
+  merge = lerp(merge, proximity, 0.05);
+
+  // Stronger horizontal movement
+  let targetMovement = map(trackedX, 0, width, -140, 140);
+  movement = lerp(movement, targetMovement, 0.05);
+
+  // Moderate growth
+  let targetScale = map(proximity, 0, 1, 0.8, 1.2);
+  scaleAmount = lerp(scaleAmount, targetScale, 0.05);
+
+  // Stronger reflections towards the sides
+  let targetLight = map(abs(trackedX - width / 2), 0, width / 2, 1.2, 5);
+  lightStrength = lerp(lightStrength, targetLight, 0.08);
+
+  // Local arrays
+  let currentX = [];
+  let currentY = [];
+
+  // ========================================
+  // ORGANIC WATER MOVEMENT
+  // ========================================
+
+  for (let i = 0; i < num; i++) {
+
+    // Increased automatic movement
+    let driftX = map(noise(i * 0.2, time), 0, 1, -85, 85);
+
+    let driftY = map(noise(i * 0.2 + 500, time), 0, 1, -120, 120);
+
+    currentX[i] = lerp(startX[i], targetX[i], merge) + movement + driftX;
+
+    currentY[i] = lerp(startY[i], targetY[i], merge) + driftY;
   }
 
-  // Draw cells
-  for (let i = 0; i < cellCount; i++) {
+  // ========================================
+  // ROUND POINT RENDERING
+  // ========================================
 
-    let x = cellsX[i] + sin(animationFrame * 0.01 + i) * 30;
-    let y = cellsY[i] + cos(animationFrame * 0.01 + i) * 30;
+  for (let x = 0; x < width; x += spacing) {
+    for (let y = 0; y < height; y += spacing) {
 
-    // Distance from tracked person
-    let distance = dist(x, y, trackedX, trackedY);
+      let field = 0;
+      let gradientX = 0;
+      let gradientY = 0;
 
-    let pulse = 0;
-    let growth = 0;
+      // Organic liquid deformation
+      let waveX = x + map(noise(x * 0.012, y * 0.018, time), 0, 1, -fluidStrength, fluidStrength);
 
-    // Interaction
-    if (distance < radius) {
+      let waveY = y + map(noise(x * 0.018 + 500, y * 0.012, time), 0, 1, -fluidStrength, fluidStrength);
 
-      // Cell attraction
-      let attraction = map(distance, 0, radius, 0.6, 0);
-      x = lerp(x, trackedX, attraction);
+      // Secondary fluid movement
+      waveX += sin(y * 0.025 + time) * 8;
+      waveY += cos(x * 0.025 + time) * 8;
 
-      // Cell division
-      let separation = map(distance, 0, radius, cellsSize[i] * 3, 0);
-      cellsDivision[i] = lerp(cellsDivision[i], separation, 0.08);
+      // ====================================
+      // LIQUID FIELD
+      // ====================================
 
-      // Pulsation
-      pulse = sin(frameCount * 0.1 + i) * map(distance, 0, radius, 12, 0) * proximity;
+      for (let i = 0; i < num; i++) {
 
-      // Cell growth
-      growth = map(distance, 0, radius, 50, 0) * proximity;
+        let dx = waveX - currentX[i];
+        let dy = waveY - currentY[i];
 
-    } else {
+        // Horizontal wrapping
+        dx -= width * round(dx / width);
 
-      cellsDivision[i] = lerp(cellsDivision[i], 0, 0.05);
+        let r = radius[i] * scaleAmount;
+
+        // Ignore distant droplets
+        if (dx * dx + dy * dy > r * r * 64) {
+          continue;
+        }
+
+        // Individual droplet rotation
+        let angle = direction[i] + sin(time + i) * 0.4;
+
+        let rotatedX = dx * cos(angle) - dy * sin(angle);
+
+        let rotatedY = dx * sin(angle) + dy * cos(angle);
+
+        // Stretch the water droplet
+        let stretch = deformation[i];
+
+        // Narrow one side of the droplet
+        let taper = map(rotatedY, -r * stretch, r * stretch, 0.35, 1.3);
+
+        taper = constrain(taper, 0.35, 1.3);
+
+        // Bend the droplet
+        let bend = sin(rotatedY / r) * r * 0.25;
+
+        let shapeX = (rotatedX + bend) / taper;
+        let shapeY = rotatedY / stretch;
+
+        // Deformed distance field
+        let distanceSquared = shapeX * shapeX + shapeY * shapeY + 1;
+
+        let influence = r * r / distanceSquared;
+
+        let strength = influence * influence;
+
+        field += strength;
+
+        gradientX -= 4 * strength * dx / distanceSquared;
+        gradientY -= 4 * strength * dy / distanceSquared;
+      }
+
+      // ====================================
+      // LIQUID GLASS SHADING
+      // ====================================
+
+      if (field > 0.65) {
+
+        // Simulated curved water surface
+        let normalX = -gradientX * 25 / (1 + field);
+        let normalY = -gradientY * 25 / (1 + field);
+        let normalZ = 1;
+
+        let length = sqrt(normalX ** 2 + normalY ** 2 + normalZ ** 2);
+
+        normalX /= length;
+        normalY /= length;
+        normalZ /= length;
+
+        // Light follows the tracked person
+        let lightX = trackedX - x;
+        let lightY = height / 2 - y;
+        let lightZ = lightHeight;
+
+        let lightLength = sqrt(lightX ** 2 + lightY ** 2 + lightZ ** 2);
+
+        lightX /= lightLength;
+        lightY /= lightLength;
+        lightZ /= lightLength;
+
+        // Diffuse light
+        let diffuse = max(0, normalX * lightX + normalY * lightY + normalZ * lightZ);
+
+        // Specular reflections
+        let halfX = lightX;
+        let halfY = lightY;
+        let halfZ = lightZ + 1;
+
+        let halfLength = sqrt(halfX ** 2 + halfY ** 2 + halfZ ** 2);
+
+        halfX /= halfLength;
+        halfY /= halfLength;
+        halfZ /= halfLength;
+
+        let reflection = max(0, normalX * halfX + normalY * halfY + normalZ * halfZ);
+
+        let highlight = pow(reflection, 24);
+
+        // Distance from the light source
+        let lightDistance = dist(trackedX, height / 2, x, y);
+
+        let falloff = 1 / (1 + (lightDistance / lightRange) ** 2);
+
+        // Internal water reflections
+        let caustic = noise(waveX * 0.035, waveY * 0.035, time);
+
+        caustic = pow(caustic, 4);
+
+        // Soft outer boundary without outlines
+        let edge = constrain((field - 0.65) * 2, 0, 1);
+
+        // Increased light intensity
+        let light = 0.25 + diffuse * 0.65 + highlight * lightStrength * falloff * 2.5 + caustic * 1.2;
+
+        light = constrain(light, 0, 1);
+
+        // Brighter white points
+        let brightness = map(light, 0, 1, 40, 255);
+
+        // Point diameter
+        let size = map(light, 0, 1, 1.2, spacing * 0.98);
+
+        size *= edge;
+
+        // Slightly organic point placement
+        let px = x + noise(x * 0.1, y) * 0.6;
+        let py = y + noise(x, y * 0.1) * 0.6;
+
+        // Draw round points only
+        fill(brightness);
+        circle(px, py, size);
+      }
     }
+  }
 
-    // First cell
-    circle(x - cellsDivision[i] / 2, y, cellsSize[i] + pulse + growth);
+  // ========================================
+  // DEBUGGER
+  // ========================================
 
-    // Second cell
-    circle(x + cellsDivision[i] / 2, y, cellsSize[i] + pulse + growth);
+  if (debug) {
+
+    fill(255, 0, 0);
+    circle(trackedX, trackedY * height, 15);
+
+    fill(255);
+    textSize(14);
+
+    text("X: " + (trackedX / width).toFixed(2), 15, 25);
+    text("Y: " + trackedY.toFixed(2), 15, 45);
+    text("Merge: " + merge.toFixed(2), 15, 65);
+    text("Light: " + lightStrength.toFixed(2), 15, 85);
+    text("FPS: " + frameRate().toFixed(0), 15, 105);
   }
 }
-//
