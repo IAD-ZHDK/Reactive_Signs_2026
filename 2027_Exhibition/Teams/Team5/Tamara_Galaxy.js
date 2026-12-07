@@ -1,3 +1,41 @@
+// ---------- OpenProcessing-Ersatz fuer das Poster-Framework ----------
+// (nur fuer die Skizze hier; in der echten Version entfaellt dieser Block)
+// Maus ueber dem Poster = getrackte Person. Maus ausserhalb = Mitte.
+const poster = {
+  position: { x: 0, y: 0 },
+  posNormal: { x: 0.5, y: 0.5 },
+  vw: 1,
+  vh: 1,
+};
+
+function createPosterCanvas() {
+  const h = windowHeight;
+  const w = h * 0.4; // 480 : 1200
+  createCanvas(w, h);
+  poster.vw = width / 100;
+  poster.vh = height / 100;
+  poster.position.x = width / 2;
+  poster.position.y = height / 2;
+}
+
+function windowResized() {
+  const h = windowHeight;
+  resizeCanvas(h * 0.4, h);
+  poster.vw = width / 100;
+  poster.vh = height / 100;
+}
+
+function updatePosterFromMouse() {
+  const inside = mouseX >= 0 && mouseX <= width && mouseY >= 0 && mouseY <= height;
+  const tx = inside ? mouseX : width / 2;
+  const ty = inside ? mouseY : height / 2;
+  poster.position.x = lerp(poster.position.x, tx, 0.2);
+  poster.position.y = lerp(poster.position.y, ty, 0.2);
+  poster.posNormal.x = poster.position.x / width;
+  poster.posNormal.y = poster.position.y / height;
+}
+// ----------------------------------------------------------------------
+
 // ============================================================
 // "Multitude" – Flower of Life Galaxy
 // Reactive Signs: schwarz/weiss, abstrakt, 480 x 1200 px
@@ -40,6 +78,7 @@ function wrap01(v) {
 }
 
 function draw() {
+  updatePosterFromMouse();
   background(0);
   const vw = poster.vw;
   const t = millis() / 1000;
