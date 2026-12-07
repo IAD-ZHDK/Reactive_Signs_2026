@@ -6,7 +6,7 @@
 
 let blobs = [];
 
-let num = 28;
+let num = 22;
 
 let merge = 0;
 let scaleAmount = 1;
@@ -15,7 +15,7 @@ let movement = 0;
 let smoothX = 0;
 let smoothY = 0;
 
-let spacing = 6;
+let spacing = 8;
 
 // Fluid settings
 let fluidSpeed = 0.004;
@@ -33,8 +33,11 @@ let whiteScale = 1.3;
 // Temporal smoothing
 let time = 0;
 
+
 function setup() {
+
   createPosterCanvas();
+
   pixelDensity(1);
   noStroke();
   rectMode(CENTER);
@@ -42,8 +45,12 @@ function setup() {
   smoothX = width * 0.5;
   smoothY = 0.5;
 
+  blobs = [];
+
   for (let i = 0; i < num; i++) {
+
     blobs.push({
+
       x: random(40, width - 40),
       y: random(40, height - 40),
 
@@ -56,9 +63,12 @@ function setup() {
 
       driftX: 0,
       driftY: 0
+
     });
+
   }
 }
+
 
 function draw() {
 
@@ -66,19 +76,47 @@ function draw() {
 
   time += fluidSpeed;
 
+
+  // --------------------------------
+  // SAFE TRACKING
+  // --------------------------------
+
+  let trackedX = width * 0.5;
+  let trackedY = 0.5;
+
+  if (
+    typeof poster !== "undefined" &&
+    poster &&
+    poster.position &&
+    poster.posNormal
+  ) {
+
+    if (Number.isFinite(poster.position.x)) {
+      trackedX = constrain(poster.position.x, 0, width);
+    }
+
+    if (Number.isFinite(poster.posNormal.y)) {
+      trackedY = constrain(poster.posNormal.y, 0, 1);
+    }
+
+  }
+
+
   // --------------------------------
   // SMOOTH TRACKING
   // --------------------------------
 
-  let trackedX = poster.position.x;
-  let trackedY = constrain(poster.posNormal.y, 0, 1);
-
   smoothX += (trackedX - smoothX) * 0.025;
   smoothY += (trackedY - smoothY) * 0.025;
 
-  let targetMerge = constrain(smoothX / width, 0, 1);
+  let targetMerge = constrain(
+    smoothX / width,
+    0,
+    1
+  );
 
   merge += (targetMerge - merge) * 0.025;
+
 
   let targetMovement = map(
     smoothX,
@@ -89,6 +127,7 @@ function draw() {
   );
 
   movement += (targetMovement - movement) * 0.025;
+
 
   let growth = pow(smoothY, 1.4);
 
@@ -102,6 +141,7 @@ function draw() {
 
   scaleAmount += (targetScale - scaleAmount) * 0.025;
 
+
   // --------------------------------
   // ORGANIC BLOB MOVEMENT
   // --------------------------------
@@ -109,6 +149,7 @@ function draw() {
   let currentX = [];
   let currentY = [];
   let currentR = [];
+
 
   for (let i = 0; i < num; i++) {
 
@@ -124,11 +165,13 @@ function draw() {
     b.driftX += (flow.x - b.driftX) * 0.025;
     b.driftY += (flow.y - b.driftY) * 0.025;
 
+
     let x = lerp(
       b.x,
       b.tx,
       merge
     ) + movement + b.driftX;
+
 
     let y = lerp(
       b.y,
@@ -136,16 +179,20 @@ function draw() {
       merge
     ) + b.driftY;
 
+
     currentX[i] = x;
     currentY[i] = y;
     currentR[i] = b.r * scaleAmount;
+
   }
+
 
   // --------------------------------
   // FLUID SURFACE
   // --------------------------------
 
   let whiteShapes = [];
+
 
   for (let x = 0; x < width; x += spacing) {
 
@@ -166,7 +213,8 @@ function draw() {
       let gradientX = 0;
       let gradientY = 0;
 
-      // Metaball field
+
+      // METABALL FIELD
 
       for (let i = 0; i < num; i++) {
 
@@ -195,9 +243,12 @@ function draw() {
 
         gradientY -=
           4 * strength * dy / distanceSquared;
+
       }
 
+
       if (field > threshold) {
+
 
         // --------------------------------
         // SURFACE NORMALS
@@ -217,6 +268,7 @@ function draw() {
         normalY /= normalLength;
         normalZ /= normalLength;
 
+
         // --------------------------------
         // TRACKING LIGHT
         // --------------------------------
@@ -235,6 +287,7 @@ function draw() {
         lightY /= lightLength;
         lightZ /= lightLength;
 
+
         // --------------------------------
         // DIFFUSE LIGHT
         // --------------------------------
@@ -245,6 +298,7 @@ function draw() {
           normalY * lightY +
           normalZ * lightZ
         );
+
 
         // --------------------------------
         // SPECULAR REFLECTION
@@ -273,6 +327,7 @@ function draw() {
 
         let highlight = pow(reflection, 24);
 
+
         // --------------------------------
         // LIGHT FALLOFF
         // --------------------------------
@@ -290,6 +345,7 @@ function draw() {
 
         let rim = pow(1 - normalZ, 3);
 
+
         // --------------------------------
         // FINAL LIGHTING
         // --------------------------------
@@ -301,13 +357,12 @@ function draw() {
 
         lighting = constrain(lighting, 0, 1);
 
-        // Smooth lighting curve
-
         lighting = smoothstep(
           0.05,
           0.95,
           lighting
         );
+
 
         let size = map(
           lighting,
@@ -320,6 +375,7 @@ function draw() {
         let px = x + flow.x * 0.025;
         let py = y + flow.y * 0.025;
 
+
         // --------------------------------
         // ORGANIC SHAPE RENDERING
         // --------------------------------
@@ -330,6 +386,7 @@ function draw() {
           time * 0.3
         );
 
+
         if (lighting > 0.72) {
 
           whiteShapes.push({
@@ -339,7 +396,9 @@ function draw() {
             type: 0
           });
 
-        } else if (lighting > 0.4) {
+        }
+
+        else if (lighting > 0.4) {
 
           whiteShapes.push({
             x: px,
@@ -348,7 +407,9 @@ function draw() {
             type: 1
           });
 
-        } else if (lighting > 0.2) {
+        }
+
+        else if (lighting > 0.2) {
 
           if (selection > 0.2) {
 
@@ -357,27 +418,38 @@ function draw() {
 
             fill(0);
             circle(px, py, size * 0.65);
+
           }
 
-        } else {
+        }
+
+        else {
 
           if (selection > 0.55 && field > 0.2) {
 
             fill(65);
             circle(px, py, size * 0.8);
 
-          } else if (selection > 0.35) {
+          }
+
+          else if (selection > 0.35) {
 
             fill(90);
             circle(px, py, size);
 
             fill(0);
             circle(px, py, size * 0.45);
+
           }
+
         }
+
       }
+
     }
+
   }
+
 
   // --------------------------------
   // WHITE HIGHLIGHTS
@@ -388,11 +460,17 @@ function draw() {
   for (let s of whiteShapes) {
 
     if (s.type === 0) {
+
       square(s.x, s.y, s.size);
+
     } else {
+
       circle(s.x, s.y, s.size);
+
     }
+
   }
+
 }
 
 
@@ -408,11 +486,13 @@ function organicFlow(x, y, t, strength) {
     t
   ) * TWO_PI * 2;
 
+
   let wave = noise(
     x * 0.004 + 100,
     y * 0.004 + 100,
     t * 0.7
   );
+
 
   let secondary = noise(
     x * 0.008 + 300,
@@ -420,20 +500,25 @@ function organicFlow(x, y, t, strength) {
     t * 0.5
   );
 
+
   let flow = wave * (0.7 + secondary * 0.3);
+
 
   let driftX =
     cos(angle) * strength * flow +
     sin(angle * 0.5) * strength * 0.2;
 
+
   let driftY =
     sin(angle) * strength * flow +
     cos(angle * 0.5) * strength * 0.2;
+
 
   return {
     x: driftX,
     y: driftY
   };
+
 }
 
 
@@ -450,4 +535,5 @@ function smoothstep(edge0, edge1, value) {
   );
 
   return t * t * (3 - 2 * t);
+
 }
