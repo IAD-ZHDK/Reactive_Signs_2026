@@ -39,7 +39,7 @@ let movement = 0;
 let whirl = 0;
 
 // Grid settings
-let columns = 40;
+let columns = 35;
 let spacing;
 let shapeScale = 1;
 
