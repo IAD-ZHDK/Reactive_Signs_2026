@@ -1,346 +1,434 @@
-// Reactive Signs 2026
-// Nadja Kovacs Kovacs / Tamara Bader / Emma Zhang
-// Verfügbar aus der Poster-Library:
-//   poster.position.x / .y   getrackte Position (Maus als Fallback), in Pixeln
-//   poster.posNormal.x / .y  dasselbe, normalisiert 0..1
-//   poster.vw / poster.vh    1% der Viewport-Breite / -Höhe
+const PHI_INV = 0.618033988749895; // 1 / Phi
 
+let video;
+let prevFrame;
+let camReady = false;
+
+let smoothX = 0;
+let smoothY = 0;
 let particles = [];
-let deepStars = [];
-let nebulae = [];
-let LINK_DIST = 140;
+let mirrorNodes = []; // Speichert alle von der Kamera detektierten interaktiven Fraktal-Punkte
 
-// Multi-Tracking & Autonomie-Zustand
-let prevPoints = [];
-let idleTimer = 0;
-const IDLE_THRESHOLD = 90; // ca. 1.5 Sekunden bis zum autonomen Modus
-
-// Imaginäre Lichtquelle oben links
-let lightDir;
+// Raster für Kamera-Bewegungserkennung (Performance-optimiert)
+const GRID_COLS = 12;
+const GRID_ROWS = 16;
+let showPosterText = true;
 
 function setup() {
-  createPosterCanvas();
-  lightDir = createVector(-1, -1).normalize();
+  createCanvas(windowWidth, windowHeight, P2D);
+  pixelDensity(displayDensity());
 
-  // 1. Kosmischen Hintergrund erzeugen (Ferne Sterne & Nebel)
-  for (let i = 0; i < 180; i++) {
-    deepStars.push({
-      x: random(width),
-      y: random(height),
-      size: random(0.8, 2.2),
-      brightness: random(80, 200),
-      twinkleSpeed: random(0.02, 0.08),
-      offset: random(TWO_PI)
+  // Webcam initialisieren für Multi-Viewer / Multi-Point Tracking
+  video = createCapture(VIDEO, () => {
+    camReady = true;
+  });
+  video.size(64, 48); // Niedrige Auflösung für schnelles Pixel-Tracking
+  video.hide();
+  prevFrame = createImage(64, 48);
+
+  // Partikel im unendlichen Raum
+  for (let i = 0; i < 160; i++) {
+    particles.push({
+      x: random(-1, 1),
+      y: random(-1, 1),
+      z: random(0.05, 1),
+      speed: random(0.0008, 0.0025),
+      size: random(0.8, 2.5)
     });
-  }
-
-  for (let i = 0; i < 6; i++) {
-    nebulae.push({
-      x: random(width),
-      y: random(height),
-      r: random(300, 600),
-      col: color(random(20, 50), random(10, 35), random(60, 110), random(12, 28))
-    });
-  }
-
-  // 2. Interaktive Vordergrund-Partikel erzeugen
-  for (let i = 0; i < 95; i++) {
-    particles.push(spawn(random(width), random(height)));
   }
 }
 
 function draw() {
-  // Tiefschwarzer Weltraum-Hintergrund
-  background(6, 8, 12);
+  background(0);
 
-  // --- A. KOSMISCHER HINTERGRUND (Galaxien, Nebel & ferne Sterne) ---
-  noStroke();
-  for (let neb of nebulae) {
-    fill(neb.col);
-    circle(neb.x, neb.y, neb.r);
-  }
+  // 1. Kamera auswerten & interaktive Punkte (Multitudes) aktualisieren
+  detectCameraPoints();
+  updateMirrorNodes();
 
-  for (let s of deepStars) {
-    let tw = s.brightness + sin(frameCount * s.twinkleSpeed + s.offset) * 55;
-    fill(tw, constrain(tw, 40, 200));
-    circle(s.x, s.y, s.size);
-  }
+  // Globale Steuerung (Durchschnitt aller erkannten Punkte oder Maus-Fallback)
+  // ACHTUNG: X- und Y-Achse sind hier bewusst umgekehrt (-1)
+  let rawTargetX = -((mouseX - width * 0.5) / (width * 0.5));
+  let rawTargetY = -((mouseY - height * 0.5) / (height * 0.5));
 
-  // --- B. KAMERA- & INTERAKTIONS-LOGIK ---
-  let rawPoints = getTrackedPoints();
-  let activeMovers = [];
-
-  for (let i = 0; i < rawPoints.length; i++) {
-    let pt = rawPoints[i];
-    let prev = prevPoints[i] || pt;
-    let speed = dist(pt.x, pt.y, prev.x, prev.y);
-
-    if (speed > 2.0) {
-      activeMovers.push({ x: pt.x, y: pt.y, speed: speed });
+  if (mirrorNodes.length > 0) {
+    let avgX = 0;
+    let avgY = 0;
+    for (let n of mirrorNodes) {
+      avgX += n.normX;
+      avgY += n.normY;
     }
-  }
-  prevPoints = rawPoints.map(p => ({ x: p.x, y: p.y }));
-
-  let isAutonomous = false;
-  if (activeMovers.length > 0) {
-    idleTimer = 0;
-  } else {
-    idleTimer++;
-    if (idleTimer > IDLE_THRESHOLD) {
-      isAutonomous = true;
-    }
+    rawTargetX = avgX / mirrorNodes.length;
+    rawTargetY = avgY / mirrorNodes.length;
   }
 
-  let time = frameCount * 0.004;
+  smoothX = lerp(smoothX, rawTargetX, 0.06);
+  smoothY = lerp(smoothY, rawTargetY, 0.06);
 
-  // Nach Tiefe (z) sortieren für perfekte Staffelung
-  particles.sort((a, b) => a.z - b.z);
+  push();
+  translate(width * 0.5, height * 0.5);
 
-  // --- C. PARTIKEL AKTUALISIEREN ---
-  for (let i = particles.length - 1; i >= 0; i--) {
-    let p = particles[i];
-    let depthFactor = map(p.z, 0.3, 1.0, 0.4, 1.0);
+  // Hintergrund-Raum & Partikel
+  drawInfiniteVoid();
+  updateAndDrawParticles(0, 0.65);
 
-    p.vx *= 0.95;
-    p.vy *= 0.95;
-
-    if (isAutonomous) {
-      let angle = noise(p.x * 0.002, p.y * 0.002, time + p.z) * TWO_PI * 2;
-      p.vx += cos(angle) * 0.03 * depthFactor;
-      p.vy += sin(angle) * 0.03 * depthFactor;
-    } else {
-      p.vx += p.baseVx * 0.04 * depthFactor;
-      p.vy += p.baseVy * 0.04 * depthFactor;
-
-      for (let m of activeMovers) {
-        let d = dist(p.x, p.y, m.x, m.y);
-        let influenceRadius = 280 * depthFactor;
-
-        if (d < influenceRadius && d > 1) {
-          let force = map(d, 0, influenceRadius, 0.022, 0) * depthFactor;
-          let dx = (m.x - p.x) / d;
-          let dy = (m.y - p.y) / d;
-
-          p.vx += dx * force * 20;
-          p.vy += dy * force * 20;
-          p.vx += -dy * force * 6;
-          p.vy += dx * force * 6;
-
-          p.interaction = max(p.interaction, map(d, 0, influenceRadius, 1.0, 0.0));
-        }
-      }
-    }
-
-    p.interaction *= 0.92;
-    p.x += p.vx;
-    p.y += p.vy;
-    p.life--;
-
-    if (p.hasMoon) {
-      p.moonAngle += p.moonSpeed;
-      p.moonX = p.x + cos(p.moonAngle) * p.moonOrbit;
-      p.moonY = p.y + sin(p.moonAngle) * p.moonOrbit;
-    }
-
-    if (p.xTimer > 0) p.xTimer--;
-
-    if (p.life <= 0 || p.x < -60 || p.x > width + 60 || p.y < -60 || p.y > height + 60) {
-      Object.assign(p, spawn(random(width), random(height)));
-    }
-  }
-
-  // --- D. MOND-KOLLISIONEN & X-GRAVUR ---
-  checkMoonOverlaps();
-
-  // --- E. VERBINDUNGSLINIEN (Mit doppeltem Kontrast für absolute Klarheit) ---
-  drawCrystalClearConnections();
-
-  // --- F. KUGELN, LICHT/SCHATTEN & MONDE ZEICHNEN ---
-  for (let p of particles) {
-    drawSphereSystem(p);
-  }
-
-  // --- G. NEUE PARTIKEL BEI BEWEGUNG ERZEUGEN ---
-  if (!isAutonomous) {
-    for (let m of activeMovers) {
-      if (random() < 0.4) {
-        particles.push(spawn(m.x + random(-25, 25), m.y + random(-25, 25)));
-        if (particles.length > 160) particles.shift();
-      }
-    }
-  }
-}
-
-// Prüft Mond-Überlappungen
-function checkMoonOverlaps() {
-  for (let i = 0; i < particles.length; i++) {
-    let p1 = particles[i];
-    if (!p1.hasMoon) continue;
-    for (let j = i + 1; j < particles.length; j++) {
-      let p2 = particles[j];
-      if (!p2.hasMoon) continue;
-
-      let dMoons = dist(p1.moonX, p1.moonY, p2.moonX, p2.moonY);
-      if (dMoons < (p1.moonSize + p2.moonSize) * 0.6) {
-        p1.xTimer = 180;
-        p2.xTimer = 180;
-      }
-    }
-  }
-}
-
-// Verbindungslinien mit hohem Kontrast und Kontur für garantierte Sichtbarkeit
-function drawCrystalClearConnections() {
-  for (let i = 0; i < particles.length; i++) {
-    let p = particles[i];
-    for (let j = i + 1; j < particles.length; j++) {
-      let q = particles[j];
-
-      if (abs(p.z - q.z) > 0.4) continue;
-
-      let dq = dist(p.x, p.y, q.x, q.y);
-      let avgZ = (p.z + q.z) * 0.5;
-      let maxDist = LINK_DIST * map(avgZ, 0.3, 1.0, 0.7, 1.1);
-
-      if (dq < maxDist) {
-        let distFade = map(dq, 0, maxDist, 1, 0);
-        let interStrength = max(p.interaction, q.interaction);
-
-        let baseAlpha = map(avgZ, 0.3, 1.0, 15, 45) * distFade;
-        let activeAlpha = interStrength * 170 * distFade;
-        let finalAlpha = constrain(baseAlpha + activeAlpha, 0, 220);
-
-        let weight = map(avgZ, 0.3, 1.0, 0.8, 1.5) + interStrength * 1.2;
-
-        // 1. Dunkler Untergrund-Strich (Schattenkontur für absolute Trennung)
-        strokeWeight(weight + 1.2);
-        stroke(0, finalAlpha * 0.7);
-        line(p.x, p.y, q.x, q.y);
-
-        // 2. Heller Hauptstrich
-        strokeWeight(weight);
-        stroke(240, 245, 255, finalAlpha);
-        line(p.x, p.y, q.x, q.y);
-      }
-    }
-  }
-}
-
-// Zeichnet 3D-Kugel, X und Mond
-function drawSphereSystem(p) {
-  let pulse = 1 + sin(frameCount * 0.04 + p.offset) * 0.07;
-  let radius = p.size * p.z * pulse;
-  let alpha = min(map(p.life, 0, 120, 0, 255), 255) * map(p.z, 0.3, 1.0, 0.5, 1.0);
-
-  // Hauptkugel mit Licht von oben links
-  draw3DSphere(p.x, p.y, radius, p.baseBrightness, p.z, alpha);
-
-  // Eingraviertes X (3 Sekunden Ausblendzeit = 180 Frames)
-  if (p.xTimer > 0) {
-    let xAlpha = map(p.xTimer, 0, 180, 0, 230) * (alpha / 255);
-    let xSize = radius * 0.4;
+  // Haupt-Spiegelstruktur (reagiert auf Gesamtraum, invertierte Achsen)
+  let mainLayers = 5;
+  for (let l = 0; l < mainLayers; l++) {
+    let depthNorm = l / (mainLayers - 1);
+    let parallaxX = smoothX * map(depthNorm, 0, 1, 18, 160);
+    let parallaxY = smoothY * map(depthNorm, 0, 1, 18, 160);
+    let layerScale = map(depthNorm, 0, 1, 0.45, 1.15);
 
     push();
-    translate(p.x, p.y);
-    strokeCap(ROUND);
-    strokeWeight(max(1.2, radius * 0.1));
+    translate(parallaxX, parallaxY);
+    scale(layerScale);
+    rotate(l * 1.4 + frameCount * 0.0004 * (l % 2 === 0 ? 1 : -1));
 
-    // Lichtkante unten rechts
-    stroke(255, xAlpha * 0.7);
-    line(-xSize + 0.8, -xSize + 0.8, xSize + 0.8, xSize + 0.8);
-    line(xSize + 0.8, -xSize + 0.8, -xSize + 0.8, xSize + 0.8);
-
-    // Dunkle Kerbe
-    stroke(10, xAlpha);
-    line(-xSize, -xSize, xSize, xSize);
-    line(xSize, -xSize, -xSize, xSize);
+    for (let r = 0; r < 4; r++) {
+      push();
+      let rootAngle = (r % 2 === 0) ? (r * PI * 0.5 - 0.18) : (r * PI * 0.5 + 0.18);
+      rotate(rootAngle);
+      let startLen = max(width, height) * 0.18;
+      drawBranch(startLen, 0, 6, depthNorm, smoothX, smoothY);
+      pop();
+    }
     pop();
   }
 
-  // Mond
-  if (p.hasMoon) {
-    if (p.interaction > 0.15) {
-      noFill();
-      stroke(255, p.interaction * 30 * p.z);
-      strokeWeight(0.7);
-      circle(p.x, p.y, p.moonOrbit * 2);
-    }
+  updateAndDrawParticles(0.65, 1.0);
+  pop();
 
-    let dToCenter = dist(p.moonX, p.moonY, p.x, p.y);
-    if (dToCenter < radius) {
-      noStroke();
-      fill(0, 80 * (alpha / 255));
-      circle(p.moonX - lightDir.x * 2, p.moonY - lightDir.y * 2, p.moonSize * p.z);
-    }
+  // 2. Eigenständige Fraktale für JEDEN von der Kamera detektierten Punkt zeichnen
+  drawDetectedFractals();
 
-    draw3DSphere(p.moonX, p.moonY, p.moonSize * p.z, p.baseBrightness * 0.9, p.z, alpha);
+  // 3. Reduzierte Plakat-Typografie (Toggle mit Taste 'T')
+  if (showPosterText) {
+    drawPosterTypography();
   }
 }
 
-// Realistisches Shading mit Lichtquelle oben links
-function draw3DSphere(x, y, r, brightness, z, alpha) {
-  push();
+function detectCameraPoints() {
+  if (!camReady || video.width === 0) return;
+
+  video.loadPixels();
+  prevFrame.loadPixels();
+
+  if (video.pixels.length > 0 && prevFrame.pixels.length > 0) {
+    let cellW = video.width / GRID_COLS;
+    let cellH = video.height / GRID_ROWS;
+
+    for (let gx = 0; gx < GRID_COLS; gx++) {
+      for (let gy = 0; gy < GRID_ROWS; gy++) {
+        let diffSum = 0;
+        let sampleCount = 0;
+
+        for (let x = floor(gx * cellW); x < floor((gx + 1) * cellW); x += 2) {
+          for (let y = floor(gy * cellH); y < floor((gy + 1) * cellH); y += 2) {
+            let idx = (x + y * video.width) * 4;
+            let r1 = video.pixels[idx];
+            let g1 = video.pixels[idx + 1];
+            let b1 = video.pixels[idx + 2];
+
+            let r2 = prevFrame.pixels[idx];
+            let g2 = prevFrame.pixels[idx + 1];
+            let b2 = prevFrame.pixels[idx + 2];
+
+            let d = dist(r1, g1, b1, r2, g2, b2);
+            diffSum += d;
+            sampleCount++;
+          }
+        }
+
+        let avgDiff = diffSum / max(1, sampleCount);
+
+        // Schwellenwert für Bewegungserkennung an diesem Punkt
+        if (avgDiff > 32) {
+          // X- und Y-Achse umkehren!
+          // (GRID_COLS - 1 - gx) invertiert X; (GRID_ROWS - 1 - gy) invertiert Y
+          let invNormX = map(gx, 0, GRID_COLS - 1, 1, -1);
+          let invNormY = map(gy, 0, GRID_ROWS - 1, 1, -1);
+
+          let screenX = map(invNormX, -1, 1, width * 0.12, width * 0.88);
+          let screenY = map(invNormY, -1, 1, height * 0.12, height * 0.88);
+
+          spawnOrUpdateMirrorNode(screenX, screenY, invNormX, invNormY, avgDiff);
+        }
+      }
+    }
+  }
+
+  // Aktuellen Frame für den nächsten Vergleich speichern
+  prevFrame.copy(video, 0, 0, video.width, video.height, 0, 0, prevFrame.width, prevFrame.height);
+}
+
+function spawnOrUpdateMirrorNode(x, y, normX, normY, intensity) {
+  // Prüfen, ob bereits ein Fraktal-Punkt in der Nähe existiert
+  let mergeDist = min(width, height) * 0.14;
+  for (let node of mirrorNodes) {
+    if (dist(node.targetX, node.targetY, x, y) < mergeDist) {
+      node.targetX = lerp(node.targetX, x, 0.35);
+      node.targetY = lerp(node.targetY, y, 0.35);
+      node.normX = normX;
+      node.normY = normY;
+      node.life = min(1.0, node.life + 0.18); // Fraktal öffnet sich weiter
+      node.energy = constrain(map(intensity, 30, 120, 0.4, 1.5), 0.4, 1.5);
+      return;
+    }
+  }
+
+  // Maximal 8 gleichzeitige eigenständige Spiegel-Fraktale für optimale Framerate
+  if (mirrorNodes.length < 8) {
+    mirrorNodes.push({
+      x: x,
+      y: y,
+      targetX: x,
+      targetY: y,
+      normX: normX,
+      normY: normY,
+      life: 0.25, // Startet klein und entfaltet sich
+      energy: 1.0,
+      seedAngle: random(TWO_PI),
+      rotDir: random() > 0.5 ? 1 : -1
+    });
+  }
+}
+
+function updateMirrorNodes() {
+  for (let i = mirrorNodes.length - 1; i >= 0; i--) {
+    let n = mirrorNodes[i];
+    n.x = lerp(n.x, n.targetX, 0.1);
+    n.y = lerp(n.y, n.targetY, 0.1);
+    n.life -= 0.012; // Langsames Schließen, wenn keine Bewegung mehr stattfindet
+
+    if (n.life <= 0) {
+      mirrorNodes.splice(i, 1);
+    }
+  }
+}
+
+function drawDetectedFractals() {
+  for (let n of mirrorNodes) {
+    push();
+    translate(n.x, n.y);
+
+    // Öffnungs-Skalierung basierend auf Lebensdauer & Bewegungsenergie
+    let openScale = sin(n.life * HALF_PI) * n.energy;
+    scale(openScale);
+    rotate(n.seedAngle + frameCount * 0.005 * n.rotDir);
+
+    // Subtiler Spiegel-Rahmen / Fokus-Ring um den erkannten Punkt
+    noFill();
+    stroke(255, n.life * 90);
+    strokeWeight(0.8);
+    circle(0, 0, 24);
+
+    // Eigenständiges Fraktal öffnet sich an diesem Punkt und reagiert auf seine eigenen invertierten Koordinaten
+    let subRoots = 4;
+    let maxSubDepth = n.life > 0.6 ? 5 : 4;
+    let subLen = min(width, height) * 0.09 * openScale;
+
+    for (let r = 0; r < subRoots; r++) {
+      push();
+      rotate(r * HALF_PI + (n.normX * 0.4));
+      // Hier werden die lokalen invertierten Achsen (n.normX, n.normY) an das Fraktal übergeben
+      drawBranch(subLen, 0, maxSubDepth, n.life, n.normX * 1.4, n.normY * 1.4);
+      pop();
+    }
+
+    pop();
+  }
+}
+
+// Klick/Maus-Interaktion als zusätzlicher manueller Test-Punkt (falls keine Kamera aktiv)
+function mouseMoved() {
+  let invX = -((mouseX - width * 0.5) / (width * 0.5));
+  let invY = -((mouseY - height * 0.5) / (height * 0.5));
+  let mappedX = map(invX, -1, 1, 0, width);
+  let mappedY = map(invY, -1, 1, 0, height);
+  spawnOrUpdateMirrorNode(mappedX, mappedY, invX, invY, 70);
+}
+
+function drawInfiniteVoid() {
+  let numRings = 18;
+  let maxRadius = max(width, height) * 0.85;
+  let timeFlow = (frameCount * 0.0025) % 1;
+
+  noFill();
+
+  let numRays = 8;
+  for (let i = 0; i < numRays; i++) {
+    let angle = (TWO_PI / numRays) * i + QUARTER_PI + frameCount * 0.00015;
+    let startX = smoothX * 8;
+    let startY = smoothY * 8;
+    let endX = cos(angle) * maxRadius + smoothX * 60;
+    let endY = sin(angle) * maxRadius + smoothY * 60;
+
+    stroke(255, (i % 2 === 0) ? 18 : 8);
+    strokeWeight((i % 2 === 0) ? 0.8 : 0.4);
+    line(startX, startY, endX, endY);
+  }
+
+  for (let i = 0; i < numRings; i++) {
+    let progress = (i + timeFlow) / numRings;
+    let perspective = pow(progress, 2.8);
+    let r = perspective * maxRadius;
+
+    let px = smoothX * map(perspective, 0, 1, 5, 90);
+    let py = smoothY * map(perspective, 0, 1, 5, 90);
+    let alpha = map(perspective, 0, 1, 2, 30);
+
+    stroke(255, alpha);
+    strokeWeight(map(perspective, 0, 1, 0.2, 1.0));
+
+    push();
+    translate(px, py);
+    rotate(frameCount * 0.0002 * (i % 2 === 0 ? 1 : -1));
+    beginShape();
+    let steps = 36;
+    for (let s = 0; s <= steps; s++) {
+      let a = (TWO_PI / steps) * s;
+      let xMod = 1 + 0.16 * cos(4 * a + PI);
+      vertex(cos(a) * r * xMod, sin(a) * r * xMod);
+    }
+    endShape(CLOSE);
+    pop();
+  }
+}
+
+function updateAndDrawParticles(minZ, maxZ) {
   noStroke();
+  let spread = max(width, height) * 0.75;
 
-  // Schlagschatten unten rechts
-  fill(0, alpha * 0.4);
-  circle(x - lightDir.x * r * 0.2, y - lightDir.y * r * 0.2, r * 1.05);
+  for (let p of particles) {
+    if (minZ === 0) {
+      p.z += p.speed;
+      if (p.z > 1) {
+        p.z = 0.02;
+        p.x = random(-1, 1);
+        p.y = random(-1, 1);
+      }
+    }
 
-  // Schattenseite
-  fill(brightness * 0.25, alpha);
-  circle(x, y, r);
+    if (p.z >= minZ && p.z < maxZ) {
+      let perspective = pow(p.z, 1.6);
+      let screenX = p.x * spread * perspective + smoothX * map(p.z, 0, 1, 15, 220);
+      let screenY = p.y * spread * perspective + smoothY * map(p.z, 0, 1, 15, 220);
 
-  // Mittlere Lichtzone
-  fill(brightness * 0.65, alpha * 0.9);
-  circle(x + lightDir.x * r * 0.12, y + lightDir.y * r * 0.12, r * 0.8);
+      let alpha = sin(p.z * PI) * 210;
+      let d = p.size * map(p.z, 0, 1, 0.3, 2.4);
 
-  // Helle Diffus-Zone oben links
-  fill(min(255, brightness * 1.1), alpha * 0.85);
-  circle(x + lightDir.x * r * 0.22, y + lightDir.y * r * 0.22, r * 0.5);
+      fill(255, alpha);
+      circle(screenX, screenY, d);
+    }
+  }
+}
 
-  // Glanzpunkt
-  fill(255, alpha * 0.8 * z);
-  circle(x + lightDir.x * r * 0.3, y + lightDir.y * r * 0.3, r * 0.2);
+// Erweitert um lokale Steuerungsparameter (ctrlX, ctrlY), damit jedes Kamera-Fraktal eigenständig reagiert
+function drawBranch(len, depth, maxDepth, layerDepth, ctrlX, ctrlY) {
+  if (depth >= maxDepth) {
+    if (layerDepth > 0.3) {
+      noStroke();
+      fill(255, map(layerDepth, 0.3, 1, 40, 220));
+      circle(0, 0, map(layerDepth, 0.3, 1, 0.8, 2.2));
+    }
+    return;
+  }
 
+  let depthFactor = map(depth, 0, maxDepth, 1.0, 0.22);
+  let layerFactor = map(layerDepth, 0, 1, 0.3, 1.45);
+  let sw = map(depth, 0, maxDepth, 2.2, 0.18) * layerFactor;
+  let alpha = map(layerDepth, 0, 1, 20, 255) * depthFactor;
+
+  if (depth > maxDepth - 2) {
+    stroke(255, alpha);
+  } else {
+    stroke(170, alpha);
+  }
+  noFill();
+  strokeWeight(sw);
+
+  let curveOffset = sin(frameCount * 0.015 + depth * 0.5) * (len * 0.15);
+  bezier(0, 0, curveOffset, -len * 0.3, curveOffset, -len * 0.7, 0, -len);
+
+  if (depth === 2 && layerDepth > 0.35) {
+    noStroke();
+    fill(255, alpha * 0.9);
+    circle(0, -len * 0.5, sw * 2.2);
+  }
+
+  translate(0, -len);
+
+  // Invertierte X/Y-Werte steuern Öffnungswinkel und Asymmetrie
+  let baseAngle = 0.46 + ctrlY * 0.38;
+  let asymTwist = ctrlX * 0.55;
+  let globalBreath = sin(frameCount * 0.01) * 0.03;
+  let localBreath = sin(frameCount * 0.02 + depth * 0.7) * 0.04;
+
+  if (depth === 2) {
+    let pArm = PHI_INV * 0.75;
+    let qArm = PHI_INV * 1.15;
+
+    push();
+    rotate(baseAngle * 0.8 + asymTwist + localBreath);
+    drawBranch(len * pArm, depth + 1, maxDepth, layerDepth, ctrlX, ctrlY);
+    pop();
+
+    push();
+    rotate(-baseAngle * 0.8 + asymTwist - localBreath);
+    drawBranch(len * pArm, depth + 1, maxDepth, layerDepth, ctrlX, ctrlY);
+    pop();
+
+    push();
+    rotate(baseAngle * 1.55 + asymTwist + globalBreath);
+    drawBranch(len * qArm, depth + 1, maxDepth, layerDepth, ctrlX, ctrlY);
+    pop();
+
+    push();
+    rotate(-baseAngle * 1.55 + asymTwist - globalBreath);
+    drawBranch(len * qArm, depth + 1, maxDepth, layerDepth, ctrlX, ctrlY);
+    pop();
+  } else {
+    push();
+    rotate((baseAngle * PHI_INV) + asymTwist + localBreath + globalBreath + depth * 0.05);
+    drawBranch(len * (PHI_INV * 1.15), depth + 1, maxDepth, layerDepth, ctrlX, ctrlY);
+    pop();
+
+    push();
+    rotate((-baseAngle * 1.18) + asymTwist - localBreath - globalBreath - depth * 0.04);
+    drawBranch(len * (PHI_INV * 0.85), depth + 1, maxDepth, layerDepth, ctrlX, ctrlY);
+    pop();
+  }
+}
+
+function drawPosterTypography() {
+  push();
+  fill(255, 220);
+  noStroke();
+  textFont('Helvetica, Arial, sans-serif');
+  
+  // Reduzierte, plakatartige Typografie am Rand
+  let margin = min(width, height) * 0.04;
+  textSize(max(14, width * 0.022));
+  textStyle(BOLD);
+  textAlign(LEFT, TOP);
+  text("I CONTAIN MULTITUDES", margin, margin);
+
+  textSize(max(10, width * 0.011));
+  textStyle(NORMAL);
+  fill(255, 140);
+  text("WALT WHITMAN, 1855 — REACTIVE SIGNS", margin, margin + max(20, width * 0.028));
+
+  textAlign(RIGHT, BOTTOM);
+  text(`ACTIVE MIRRORS: ${mirrorNodes.length}`, width - margin, height - margin);
   pop();
 }
 
-// Tracking-Punkte auslesen
-function getTrackedPoints() {
-  if (typeof poster !== 'undefined') {
-    if (Array.isArray(poster.positions) && poster.positions.length > 0) return poster.positions;
-    if (Array.isArray(poster.points) && poster.points.length > 0) return poster.points;
-    if (poster.position) return [{ x: poster.position.x, y: poster.position.y }];
+function keyPressed() {
+  if (key === 't' || key === 'T') {
+    showPosterText = !showPosterText;
   }
-  return [{ x: mouseX, y: mouseY }];
 }
 
-// Partikel-Generator
-function spawn(x, y) {
-  let size = random(7, 24);
-  let z = random(0.3, 1.0);
-  let isLarge = size > 17.5;
-
-  return {
-    x: x,
-    y: y,
-    z: z,
-    baseVx: random(-0.35, 0.35),
-    baseVy: random(-0.35, 0.35),
-    vx: random(-0.35, 0.35),
-    vy: random(-0.35, 0.35),
-    size: size,
-    baseBrightness: random(130, 250),
-    offset: random(TWO_PI),
-    life: random(350, 700),
-    interaction: 0,
-    hasMoon: isLarge,
-    moonOrbit: size * random(1.0, 1.4) * z,
-    moonAngle: random(TWO_PI),
-    moonSpeed: random(0.015, 0.03) * (random() < 0.5 ? 1 : -1),
-    moonSize: size * random(0.22, 0.32),
-    moonX: x,
-    moonY: y,
-    xTimer: 0
-  };
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
 }
