@@ -420,12 +420,14 @@ function organicFlow(x, y, t, strength) {
     t * 0.5
   );
 
+  let flow = wave * (0.7 + secondary * 0.3);
+
   let driftX =
-    cos(angle) * strength * wave +
+    cos(angle) * strength * flow +
     sin(angle * 0.5) * strength * 0.2;
 
   let driftY =
-    sin(angle) * strength * wave +
+    sin(angle) * strength * flow +
     cos(angle * 0.5) * strength * 0.2;
 
   return {
