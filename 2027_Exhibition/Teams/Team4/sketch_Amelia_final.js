@@ -208,7 +208,7 @@ function draw() {
 
   let targetMerge = map(normalizedY, 0.5, 0.7, 0, 1); //Tropfen flieesen zusammen bei 45% beginnt, 0.6 vollstä
   merge = lerp(merge, constrain(targetMerge, 0, 1), 0.025);
- 
+
 
   // TRANSITION INTO WHIRLPOOL [COMBINATION]
   // The whirlpool begins forming after the drops have merged.
