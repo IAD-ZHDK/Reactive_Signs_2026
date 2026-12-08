@@ -206,15 +206,15 @@ function draw() {
   // constrain() keeps the merging strength between 0 and 1.
   // lerp() makes the transition gradual.
 
-  let targetMerge = map(normalizedY, 0.65, 0.8, 0, 1);
+  let targetMerge = map(normalizedY, 0.5, 0.7, 0, 1); //Tropfen flieesen zusammen bei 45% beginnt, 0.6 vollstä
   merge = lerp(merge, constrain(targetMerge, 0, 1), 0.025);
-
+ 
 
   // TRANSITION INTO WHIRLPOOL [COMBINATION]
   // The whirlpool begins forming after the drops have merged.
   // Its strength increases between camera values 0.8 and 1.
 
-  let targetWhirl = map(normalizedY, 0.8, 1, 0, 1);
+  let targetWhirl = map(normalizedY, 0.7, 0.8, 0, 1); //bestimmen wo der Whirl beginnt (bei 60% anfangen, bei 75% vollständig)
   whirl = lerp(whirl, constrain(targetWhirl, 0, 1), 0.025);
 
 
