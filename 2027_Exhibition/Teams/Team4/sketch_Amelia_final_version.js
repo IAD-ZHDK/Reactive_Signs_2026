@@ -102,7 +102,7 @@ function draw() {
 
   // Camera tracking
   const trackedX = poster.position.x;
-  let normalizedY = constrain(poster.posNormal.y, 0, 1);
+  let normalizedY = constrain(poster.posNormal.y, 0, 1); //direction of y-axis (1- for whirl at the front)
 
   // Horizontal movement
   let targetMovement = map(constrain(trackedX, 0, width),
@@ -116,11 +116,11 @@ function draw() {
   scaleAmount = lerp(scaleAmount, targetScale, 0.035);
 
   // Merging of drops
-  let targetMerge = map(normalizedY, 0.65, 0.8, 0, 1);
+  let targetMerge = map(normalizedY, 0.65, 0.7, 0, 1);
   merge = lerp(merge, constrain(targetMerge, 0, 1), 0.025);
 
   // Transition into whirlpool
-  let targetWhirl = map(normalizedY, 0.8, 1, 0, 1);
+  let targetWhirl = map(normalizedY, 0.7, 0.7, 0, 1); // threshold for the whirl
   whirl = lerp(whirl, constrain(targetWhirl, 0, 1), 0.025);
 
   // Whirlpool center
@@ -257,7 +257,7 @@ function draw() {
         light += centerGlow * whirl;
 
         // Spiral highlights
-        let armSignal = sin(centerAngle * 3.2
+        let armSignal = sin(centerAngle * 3
           - centerDistance * 0.085
           - time * whirlSpeed * 0.9);
 
@@ -266,7 +266,7 @@ function draw() {
         let armZone = constrain(map(centerDistance,
           45, whirlRadius * 1.8, 1, 0), 0, 1) * whirl;
 
-        light += map(armMask, 0, 1, -0.18, 0.22) * armZone;
+        light += map(armMask, 0, 1, -0.40, 0.25) * armZone; //contrast within whirl
         light = constrain(light, 0, 1);
 
         // Shape sizes

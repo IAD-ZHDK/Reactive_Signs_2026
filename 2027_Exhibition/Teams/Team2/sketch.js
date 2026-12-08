@@ -1,6 +1,6 @@
 // =============================================================
 //  Reactive Signs – «I contain multitudes»
-//  Prototyp «From Swarm to Silence» – Version 3.8 (Basis 3.5 von Gil; ohne Teilen/Explosion und Sog, Mitdrehen, weit weg keine Angreifer)
+//  Prototyp «From Swarm to Silence» – Version 3.12 (Basis 3.11: Standbild dreht sich um die Mitte – wie der Sog, aber ohne Hineinziehen)
 //  p5.js 2.0 + Poster-Library
 //
 //  When a screen gets too loud, we instinctively step back …
@@ -9,34 +9,27 @@
 //                 zusätzliche Formen drängen sich dazu, Glühpunkte schiessen herum.
 //  zurückgehen  → SILENCE: die meisten Formen sinken ins Dunkel, die grossen atmen langsam.
 //                 Einzelne Striche lösen sich (Loslassen) und treiben davon.
-//  Mitdrehen   → geht man seitlich, drehen sich die Formen um die eigene Achse mit (3D), v. a. weit weg.
-//  (ausgeschaltet) stillstehen → SOG: wer einige Sekunden ganz ruhig steht, zieht den Raum in einen
-//                 langsamen Wirbel. Vordere Formen kreisen schneller als hintere, alles wird
-//                 in die Tiefe gezogen, gelöste Haare strömen mit. Bewegt man sich, gleitet
-//                 alles zurück.
-//  Angriff      → kein Void mehr: der Bereich der Person wird von Formen gespürt und angegriffen.
+//  Mitdrehen    → geht man seitlich, drehen sich die Formen um die eigene Achse mit (3D), v. a. weit weg.
+//  Angriff      → der Bereich der Person wird von Formen gespürt und angegriffen.
 //                 Je näher/grösser, desto mehr Formen drängen heran, stossen zu, prallen ab.
 //  ganz nah     → Bild und Formen invertieren und flackern (höchstens 3 Wechsel pro Sekunde).
-//  (ausgeschaltet) rechts → die Formen teilen sich; ganz rechts explodieren sie (Druckwelle, Splitter).
-//  Zeit-Echo    → jedes Bild hallt nach (gezoomt, gedreht): nah unruhig, im Sog ein Tunnel.
-//  Spiegelraum  → im Sog wird der Raum dreifach gespiegelt (Kaleidoskop).
+//  Zeit-Echo    → nah hallt jedes Bild unruhig nach.
+//  Standbild    → nach 8 s ohne Bewegung: alle Formen drehen sich langsam im Raum, das Bild schwenkt
+//                 sanft hin und her (als ginge jemand vor dem Screen nach links und rechts), schwankt
+//                 leicht, und alles dreht sich langsam im Uhrzeigersinn um die Mitte – innen schneller
+//                 als aussen, wie ein Wirbel, aber ohne Sog: nichts wird hineingezogen, kleiner oder
+//                 verschwindet. Bewegt sich jemand, kommt die Drehung sanft zum Stehen.
 //
-//  Neu in 3.0
-//  - Raum: jede Form hat eine Tiefe, wandert langsam nach vorn/hinten. Parallaxe um eine
-//    Fokus-Ebene: vordere Formen bewegen sich gegen die Person, hintere mit ihr.
-//    Die hinteren treiben zusätzlich langsam seitwärts (eigene Strömung).
-//  - 3D-Formen: jede Form dreht sich langsam um ihre senkrechte Achse und kippt leicht.
-//    Ein Teil der langen Haare wird jedes Frame in 3D gerechnet (verkürzt sich, wenn es
-//    nach vorn/hinten zeigt) und schwingt für sich – mit eigenem Tempo, wellenförmig
-//    vom Ansatz zur Spitze. Der Kern besteht aus einer vorderen und hinteren Schicht,
-//    die sich gegeneinander verschieben.
-//  - Licht: eine imaginäre Lichtquelle (links oben, leicht von vorn). Striche auf der
-//    Lichtseite sind hell, auf der Schattenseite dunkel; zusätzlich ist jeder Strich etwas
-//    heller oder dunkler, einzelne glänzen.
-//  - Halo: die kleinen Formen haben einen schwach leuchtenden Punkt mit weichem Hof.
+//  Raum: jede Form hat eine Tiefe und wandert langsam nach vorn/hinten. Parallaxe um eine
+//  Fokus-Ebene: vordere Formen bewegen sich gegen die Person, hintere mit ihr.
+//  3D-Formen: jede Form dreht sich um ihre senkrechte Achse und kippt leicht. Ein Teil der langen
+//  Haare wird jedes Frame in 3D gerechnet und schwingt für sich. Der Kern besteht aus einer
+//  vorderen und hinteren Schicht, die sich gegeneinander verschieben.
+//  Licht: eine imaginäre Lichtquelle (links oben, leicht von vorn) – Lichtseite hell, Schattenseite dunkel.
+//  Halo: die kleinen Formen haben einen schwach leuchtenden Punkt mit weichem Hof.
 //
 //  Tasten: d → Messwerte   p → Auflösung (1 / 0.75 / 0.5)   s → Bild speichern
-//          g → Sog ein/aus (zum Testen, ohne stillzustehen)   b → Tiefenschärfe ein/aus
+//          t → Standbild erzwingen (zum Testen)   b → Tiefenschärfe ein/aus
 //          i → Invertieren/Flackern ein/aus
 // =============================================================
 
@@ -45,6 +38,7 @@ const COUNT = 34;               // kleine Formen
 const BIG = 7;                  // grosse
 const BIG_SIZE = [1.3, 2.1];    // Grösse der grossen
 const BIG_GAP = 0.55;           // so viel Abstand halten die grossen zueinander (Anteil ihrer Grösse)
+const BIG_GAP_SMOOTH = 0.4;     // … und so träge (Sekunden) weichen sie einander aus – weich statt springen
 const SIZE_RANGE = [0.55, 1.15];// Grösse der kleinen
 const LAYOUT_SEED = 3;          // andere Zahl = andere Verteilung
 const HAIRS = 170;              // Striche pro kleiner Form (kostet nur beim Start)
@@ -147,39 +141,21 @@ const SEED_RISE = 0.6;          // wie stark sie nach oben treiben (0 = nur nach
 const SEED_LIFE = [12, 22];     // so viele Sekunden treiben sie, bevor sie verblassen
 const SEED_GLOW = 0.4;          // kleines Leuchten am Kopf (0 = aus)
 
-// ---------- Sog (wenn die Person stillsteht) ----------
-const SOG = false;              // Sog beim Stillstehen (Wirbel, Spiegelraum) – ausgeschaltet (Version 3.6)
-const SOG_AFTER = 12;           // nach so vielen Sekunden Stillstehen beginnt der Sog
-const STILL_PX = 5;             // Bewegung unter so vielen Pixeln (Tracking) zählt als stillstehen
-const SOG_MIN_NEAR = 0;         // nur wenn die Person mindestens so nah ist (0 = immer)
-const SOG_IN = 2.5, SOG_OUT = 1.5; // Sekunden zum Einsetzen / Auflösen
-const SOG_CENTER_Y = 0.42;      // Höhe des Wirbelzentrums (Anteil der Höhe); seitlich folgt es der Person ein wenig
-const SOG_SWIRL = 0.28;         // Drehtempo (innen schneller als aussen)
-const SOG_PULL = 0.07;          // so stark wird alles zur Mitte gezogen (klein = bleibt über den ganzen Screen verteilt)
-// Im Sog löst sich der Schatten der Person auf: die Formen nehmen sie nicht mehr wahr.
-const SOG_INFALL = 0.08;        // so schnell spiralen die kleinen nach innen (pro Sekunde; 0.05 = ein Weg dauert ~20 s)
-const SOG_R = 0.95;             // am Rand tauchen sie wieder auf (1 = genau am Bildrand)
-// Trichter: am Rand kommen die Formen ganz nah (gross, unscharf), zur Mitte stürzen sie tief hinein
-const SOG_NEAR_Z = -0.12;       // Tiefe am Rand (< 0 = vor allem anderen)
-const SOG_FAR_Z = 1.3;          // Tiefe in der Mitte
-const SOG_TILT = 1.2;           // der Trichter kippt im Raum hin und her (Winkel) → wirkt wie eine schräge Scheibe
-const SOG_TILT_Z = 0.5;         // … die hochgekippte Seite kommt so viel näher, die andere geht weiter weg
-const SOG_PRECESS = 0.12;       // die Kipp-Achse dreht sich langsam (rad/s)
-const SOG_WANDER = 0.07;        // die Mitte des Trichters wandert langsam umher
-const SOG_ECHO = 0.14;          // Nachbilder: so hell sind die Echos hinter jeder Form
-const SOG_TRAIL = 4;            // … so viele
-const SOG_TRAIL_DT = 0.09;      // … in diesem Zeitabstand (s)
-const SOG_REVERSE = 0.13;       // der Wirbel bremst, kehrt um und dreht wieder an (Tempo der Umkehr)
-const SOG_WAVE = 0.3;           // Wellen laufen durch den Trichter: Formen schwellen nacheinander an
-const SOG_STRETCH = 1.3;        // im Sog werden die Haare lang wie Flammen …
-const SOG_TWIST = 0.35;         // … und drehen sich spiralig ein
-const KALEIDO = 0.22;           // Spiegelraum: so hell sind die gespiegelten/gedrehten Kopien (0 = aus)
-const SOG_COUNTER = 0.6;        // die hintere Ebene dreht gegenläufig, so schnell (0 = steht, 1 = gleich schnell)
-const SOG_BRIGHT = 0.2;         // im Sog leuchten die kleinen so viel heller (0.7 = +70 %)
-const SOG_SPIN = 0.6;           // Formen drehen sich im Sog schneller
-const SOG_LEAN = 0.55;          // Haare legen sich in die Strömung
-const SOG_SEEDS = 6;            // so viele Haare pro Sekunde lösen sich zusätzlich und strömen mit
-const SOG_INFLOW = 0.015;       // Glühpunkte/Haare werden so schnell nach innen gezogen (Anteil Breite/s)
+// ---------- Standbild (nach STAND_AFTER s ohne Bewegung) ----------
+const STAND_AFTER = 8;          // nach so vielen Sekunden ohne Bewegung wechselt es ins Standbild – egal wie nah
+const STILL_MOVE = 0.03;        // Bewegung unter so viel (Anteil des Tracking-Felds, 0.03 = 3 %) zählt als stillstehen
+const STAND_IN = 2;             // Sekunden zum Einsetzen
+const STAND_OUT = 1.5;          // Sekunden zum Auflösen, sobald sich jemand bewegt
+const DREH_YAW = 0.18;          // alle Formen drehen sich langsam um ihre senkrechte Achse (rad/s), alle in dieselbe Richtung
+const DREH_SWAY = 0.3;          // so weit «geht» die gedachte Person hin und her (0.5 = von ganz links bis ganz rechts)
+const DREH_SWAY_TIME = 22;      // … so viele Sekunden dauert einmal hin und zurück
+const DREH_TILT = 0.06;         // das ganze Bild schwankt leicht mit (Winkel), vordere mehr als hintere → Raumtiefe
+const DREH_FLOAT = 0.012;       // jede Form schwebt dazu ganz leicht für sich (Anteil Breite/Höhe)
+// Wirbel ohne Sog: alles dreht sich im Uhrzeigersinn um die Bildmitte, jede Form auf ihrer eigenen Bahn
+// (gleicher Abstand zur Mitte → nichts wird hineingezogen, nichts wird kleiner oder verschwindet).
+const DREH_ORBIT = 0.12;        // Drehtempo (grösser = schneller; aussen ca. 0.1 rad/s → eine Runde ≈ 1 Minute)
+const DREH_ORBIT_CORE = 0.25;   // so viel schneller dreht es innen als aussen (kleiner = innen schneller, wie ein Wirbel)
+const DREH_LEAN = 0.25;         // die Haare wehen leicht hinter der Form her (in die Drehung gelegt)
 
 // ---------- Angriff (statt Void) ----------
 const ATTACK_FROM = 0.35;       // ab dieser Nähe spüren die Formen die Person (davor ist es ruhig: keine Angreifer)
@@ -202,32 +178,10 @@ const INVERT_MAX = 0.7;         // ganz nah ist das Bild so viel der Zeit invert
 const FLICKER_MIN = 0.34;       // frühestens nach so vielen Sekunden wechselt es wieder (max. ~3 Wechsel/s,
                                 // schonend für lichtempfindliche Menschen – nicht kleiner machen)
 
-// ---------- Explosion (ganz rechts) ----------
-const EXPLODE_FROM = 0.88;      // ab hier (noch weiter rechts als das Teilen) explodieren die Formen
-const EXPLODE_FULL = 0.97;
-const EXPLODE_DIST = 2.2;       // die Teile fliegen so viel weiter auseinander
-const EXPLODE_PARTS = 2;        // so viele Teile kommen pro Form dazu
-const EXPLODE_SHARDS = 70;      // Haar-Splitter pro Sekunde
-const SHOCK = 0.12;             // Druckwelle beim Zünden (Anteil Breite)
-
-// ---------- Zeit-Echo (jedes Bild hallt nach) ----------
+// ---------- Zeit-Echo (nah hallt jedes Bild nach) ----------
 const ECHO = true;
 const ECHO_WILD = 0.35;         // nah: so stark hallt es nach (0–1)
-const ECHO_SOG = 0.6;           // im Sog
-const ECHO_EXPLODE = 0.55;      // bei der Explosion
 const ECHO_ZOOM = 0.008;        // nah: jedes Echo wird so viel grösser (zieht nach aussen, zur Person hin)
-const ECHO_ZOOM_SOG = 0.012;    // im Sog: Tunnel – die Echos fliegen nach aussen auf einen zu
-const ECHO_ROT_SOG = 0.02;      // … und dreht sich (rad pro Frame)
-
-// ---------- Teilen (Person ganz rechts) ----------
-const SPLIT = false;            // Teilen/Explodieren ganz rechts – ausgeschaltet (Version 3.6)
-const SPLIT_FROM = 0.72;        // ab hier (0 = links, 1 = rechts) beginnen die Formen sich zu teilen
-const SPLIT_FULL = 0.9;         // hier sind sie ganz geteilt
-const SPLIT_DIST = 0.5;         // so weit wandern die Teile auseinander (Anteil der Formgrösse)
-const SPLIT_SCALE = 0.78;       // Grösse jedes Teils (bei 2 Teilen)
-const SPLIT_SCALE3 = 0.66;      // … bei 3 Teilen
-const SPLIT_THREE = 0.3;        // so viele kleine Formen teilen sich in drei statt zwei
-const SPLIT_RATE = 0.025;       // wie schnell sie sich teilen / wieder zusammenfinden
 
 // ---------- Bereich der Person ----------
 // Grösse aus echten Massen: eine Person (PERSON_M) steht vor dem Screen
@@ -240,7 +194,7 @@ const VOID_FAR = [0.78, 0.72];  // weit weg: Höhe/Breite im Verhältnis zu nah 
 const VOID_HEIGHT_NEAR = (PERSON_M - SCREEN_BOTTOM_M) / SCREEN_H_M;
 const VOID_WIDTH_NEAR = SHOULDER_M / SCREEN_W_M / Math.pow(1 - Math.pow((PERSON_M - 0.3 - SCREEN_BOTTOM_M) / (PERSON_M - SCREEN_BOTTOM_M), VOID_SHAPE), 1 / VOID_SHAPE);
 const VOID_HEIGHT_FAR = VOID_HEIGHT_NEAR * VOID_FAR[0], VOID_WIDTH_FAR = VOID_WIDTH_NEAR * VOID_FAR[1];
-const VOID_RETURN = 0.6;        // wie schnell alles nach einem Stoss/Sog zurückgleitet
+const VOID_RETURN = 0.6;        // wie schnell alles nach einem Angriff zurückgleitet
 const VOID_SMOOTH = 0.05;
 
 // ---------- Glühpunkte ----------
@@ -281,7 +235,7 @@ const BRIGHTNESS = 150;         // Deckkraft eines Strichs (0–255) – Überla
 const SMOOTHING = 0.03;
 const MIRROR_X = true;          // bei euch ist links/rechts vertauscht
 const PIXEL_DENSITY = 1;
-const SHOW_HUD = true;
+const SHOW_HUD = false;       // rote Messwerte und roter Umriss aus (mit Taste d wieder einblendbar)
 
 const ATLAS_COLS = 4, CELL_W = 256, CELL_H = 48, STROKE_COUNT = 73;
 const STROKE_END = [1.0,0.91,0.97,0.85,0.75,0.7,0.69,0.67,0.6,0.59,0.59,0.52,0.5,0.48,0.48,0.48,0.46,0.45,0.41,0.4,0.38,0.38,0.34,0.35,0.34,0.33,0.33,0.33,0.33,0.33,0.33,0.3,0.29,0.29,0.3,0.29,0.29,0.29,0.28,0.28,0.27,0.26,0.26,0.24,0.24,0.24,0.23,0.23,0.22,0.22,0.22,0.21,0.22,0.21,0.21,0.2,0.2,0.2,0.2,0.2,0.19,0.19,0.2,0.19,0.2,0.18,0.18,0.18,0.18,0.18,0.18,0.18,0.18];
@@ -297,13 +251,13 @@ let wild = 0, calm = 0, level = 1;
 let lastMove = 0, stillFor = 0, prevX = 0, prevY = 0;
 let showHud = SHOW_HUD;
 let T = 0, DT = 0, seedAcc = 0, swarmAcc = 0, slowT = 0, hairT = 0;
-let sog = 0, sogE = 0, sogPhase = 0, sogSpin = 0, sogForce = false, dofOn = DOF, split = 0, splitE = 0;
-let attack = 0, explode = 0, explodeE = 0, shockT = 9, shardAcc = 0, flash = 0;
+let dofOn = DOF, attack = 0;
 let inv = false, invAmt = 0, invNext = 0, invOn = INVERT;
-let sogRev = 1, attackers = [], sparks = [], fb = null, fbg = null, fbValid = false, echoAmt = 0;
-const sogC = { x: 0.5, y: SOG_CENTER_Y };
+let attackers = [], sparks = [], fb = null, fbg = null, fbValid = false, echoAmt = 0;
+// Standbild: stand = 0…1, viewX = gedachte Position der Person, drehTilt = Schwanken, drehT = Uhr des Standbilds
+let stand = 0, standForce = false, viewX = 0.5, drehTilt = 0, drehT = 0;
 let calls = 0, jsMs = 0, fpsSmooth = 60, bakeMs = 0, liveCount = 0;
-let ctx, PD, noLive = false;
+let ctx, PD;
 const LN = Math.hypot(LIGHT[0], LIGHT[1], LIGHT[2]);
 const LX = LIGHT[0] / LN, LY = LIGHT[1] / LN, LZ = LIGHT[2] / LN;
 
@@ -312,7 +266,7 @@ async function setup() {
   pixelDensity(PIXEL_DENSITY);
   ctx = drawingContext;
   PD = pixelDensity();
-  prevX = poster.position.x; prevY = poster.position.y;
+  prevX = poster.posNormal.x; prevY = poster.posNormal.y;
   const img = await loadImage('strokes.png');
   atlasSrc = img.canvas || img.elt || img;
   let t0 = performance.now();
@@ -431,8 +385,7 @@ function layout() {
       flip: 1,                   // nicht spiegeln: sonst käme das Licht von der falschen Seite
       appear: random(0.5),
       fade: random(),
-      sogU: 0, sogAng: 0, sogInit: false, sogWrap: false, sogVis: 1, sogTiltZ: 0, trail: [], trailT: 0,
-      parts: 2, splitA: random(TWO_PI),
+      spare: random(TWO_PI),     // wird nicht gebraucht – hält nur die Zufallsfolge gleich, damit die Formen genau so verteilt bleiben
       yaw: random(TWO_PI),       // Drehung um die senkrechte Achse (3D)
       flow: 0, flowV: random(0.5, 1.5),
       shakeA: random(SHAKE_VAR[0], SHAKE_VAR[1]), shakeF: random(SHAKE_SPEED[0], SHAKE_SPEED[1]), sh: random(100),
@@ -441,7 +394,6 @@ function layout() {
     });
   }
   // hintere weiter auseinander legen: die Perspektive zieht sie wieder zur Mitte → füllen trotzdem den Screen
-  for (let d of dands) if (!d.big && random() < SPLIT_THREE) d.parts = 3;
   for (let d of dands) if (d.deep) {
     const e = 1 + PERSP_POS * d.dz;
     d.x = 0.5 + (d.x - 0.5) * e; d.y = VP_Y + (d.y - VP_Y) * e;
@@ -602,44 +554,26 @@ function draw() {
   drawEcho();
 
   let wT = ease(constrain((person.near - CALM_UNTIL) / (WILD_FROM - CALM_UNTIL), 0, 1));
-  wild = lerp(wild, wT, 0.03);
-  // ganz rechts: die Formen teilen sich
-  split = lerp(split, SPLIT ? ease(constrain((person.x - SPLIT_FROM) / (SPLIT_FULL - SPLIT_FROM), 0, 1)) : 0, SPLIT_RATE);
-  splitE = ease(split);
-  // noch weiter rechts: Explosion (beim Zünden eine Druckwelle)
-  const exT = SPLIT ? ease(constrain((person.x - EXPLODE_FROM) / (EXPLODE_FULL - EXPLODE_FROM), 0, 1)) : 0;
-  if (exT > 0.5 && explode <= 0.5 && shockT > 1.5) shockT = 0;
-  explode = lerp(explode, exT, 0.06);
-  explodeE = ease(explode);
-  shockT += DT;
-  flash *= Math.exp(-6 * DT);
-  // Angriff: je näher (und grösser der Bereich), desto heftiger; im Sog vergessen sie die Person
-  attack = lerp(attack, ease(constrain((person.near - ATTACK_FROM) / (ATTACK_FULL - ATTACK_FROM), 0, 1)) * (1 - sogE), 0.04);
+  wild = lerp(wild, wT * (1 - stand), 0.03);   // im Standbild beruhigt sich auch der Nah-Zustand
+  // Angriff: je näher (und grösser der Bereich), desto heftiger; im Standbild lassen sie die Person in Ruhe
+  attack = lerp(attack, ease(constrain((person.near - ATTACK_FROM) / (ATTACK_FULL - ATTACK_FROM), 0, 1)) * (1 - stand), 0.04);
   updateInvert();
   let cT = ease(constrain((SILENCE_START - person.near) / (SILENCE_START - SILENCE_FULL), 0, 1));
   calm = lerp(calm, cT, 0.015);
-  updateSog();
+  updateStand();
 
   ctx.globalCompositeOperation = 'lighter';
   const tt = T * DANCE_SPEED;
   level = lerp(BASE_LEVEL, WILD_LEVEL, wild);
 
   for (let d of dands) {
-    // Tiefe: jede Form wandert langsam nach vorn/hinten, manche reisen weit in die Tiefe;
-    // im Sog wird alles in die Tiefe gezogen
+    // Tiefe: jede Form wandert langsam nach vorn/hinten, manche reisen weit in die Tiefe
     let z;
     if (d.fore) z = d.dz + 0.06 * wob(d.drift + 11, slowT * Z_DRIFT_SPEED);
     else {
       z = d.dz + Z_DRIFT * (d.deep ? 1.3 : d.big ? 0.4 : 1) * wob(d.drift + 11, slowT * Z_DRIFT_SPEED);
       if (d.travel) z += Z_TRAVEL * Math.sin(slowT * d.travelV + d.travelPh);
       z = constrain(z, 0, DEEP_Z[1] + 0.1);
-      // im Sog kommen die kleinen nach vorn (gut sichtbar) und sinken erst kurz vor der Mitte in die Tiefe
-      if (d.big) z += sogE * 0.05 * (1 - z);
-      else if (sogE > 0.001) {
-        // Trichter: am Rand nah und gross, zur Mitte hin tief hinein; die Kippung schiebt eine Seite nach vorn
-        const zf = lerp(d.deep ? 0.35 : SOG_NEAR_Z, d.deep ? 1.5 : SOG_FAR_Z, Math.pow(d.sogU, 1.4)) + d.sogTiltZ;
-        z = lerp(z, zf, sogE);
-      }
     }
     d.z = z;
     let near = 1 - z;
@@ -660,14 +594,9 @@ function draw() {
     // Kamera: zoomt nah etwas hinein; Parallaxe um die Fokus-Ebene
     // Perspektive: je weiter hinten, desto näher am Fluchtpunkt
     let zoom = (1 + ZOOM_NEAR * ease(person.near) * Math.max(0, near)) / (1 + PERSP_POS * Math.max(0, z));
-    let bx = 0.5 + (fx - 0.5) * zoom + (person.x - 0.5) * PARALLAX * (Math.min(z, 1.5) - FOCUS_Z) * 2;
+    let bx = 0.5 + (fx - 0.5) * zoom + (viewX - 0.5) * PARALLAX * (Math.min(z, 1.5) - FOCUS_Z) * 2;
     let by = VP_Y + (fy - VP_Y) * zoom;
-    if (sogE > 0.001) {
-      // grosse und ganz vordere: langsamer Wirbel; kleine: spiralen zur Mitte, hintere gegenläufig
-      if (d.big || d.fore) [bx, by] = sogWarp(bx, by, d.big ? 0.4 : 1.2);
-      else [bx, by] = sogInfall(d, bx, by);
-    } else { d.sogInit = false; d.sogVis = 1; }
-    // nah: alles zittert (vorne mehr, hinten weniger, aber auch)
+    if (stand > 0.002 || d.orbA) [bx, by] = standPos(d, bx, by, z);
     // nah: jede Form zittert für sich (eigene Stärke, eigenes Tempo, ab und zu ein Stoss) und pulsiert
     d.sh += DT * DANCE_SPEED * d.shakeF * (0.3 + wild);
     d.burst = Math.pow(Math.max(0, wob(d.seed + 90, T * 0.4)), 3) * SHAKE_BURST;
@@ -677,16 +606,16 @@ function draw() {
     let x = bx * width + jit * wob(d.seed, d.sh * 0.7);
     let y = by * height + jit * wob(d.seed + 50, d.sh * 0.7);
     let breath = d.big ? 1 + calm * BREATH * sin(slowT * 0.4 + d.rs) : 1;
-    d.drawScale = d.scale * depthScale(z) * (d.front ? 1 + calm * CALM_GROW : 1) * breath * (1 + PULSE * (d.beat - 0.2 * wild))
-      * (1 + sogE * SOG_WAVE * (d.big ? 0.3 : 1) * Math.sin(sogPhase * 3 - (d.sogR || 0) * 9));
+    d.drawScale = d.scale * depthScale(z) * (d.front ? 1 + calm * CALM_GROW : 1) * breath * (1 + PULSE * (d.beat - 0.2 * wild));
     // Drehung im Raum
-    let spinK = lerp(YAW_SPEED, YAW_WILD, wild) * lerp(1, CALM_SLOW, calm) * (d.deep ? 0.6 : 1) + sogE * SOG_SPIN;
+    let spinK = lerp(YAW_SPEED, YAW_WILD, wild) * lerp(1, CALM_SLOW, calm) * (d.deep ? 0.6 : 1);
+    d.yaw += DT * stand * DREH_YAW * (d.deep ? 0.6 : 1);   // Standbild: alle drehen sich langsam mit
     d.yaw += DT * d.spin * spinK;
     // mitdrehen mit der Person (vordere etwas mehr als hintere, wie bei echten Körpern)
-    let fT = (person.x - 0.5) * YAW_FOLLOW * lerp(YAW_FOLLOW_NEAR, 1, 1 - wild) / (1 + 0.5 * Math.max(0, z));
+    let fT = (viewX - 0.5) * YAW_FOLLOW * lerp(YAW_FOLLOW_NEAR, 1, 1 - wild) / (1 + 0.5 * Math.max(0, z));
     d.follow = (d.follow ?? fT) + (fT - (d.follow ?? fT)) * (1 - Math.exp(-DT / YAW_FOLLOW_SMOOTH));
     d.rot = d.rot0 + ROLL * wob(d.rs + 7, slowT * 0.03);
-    if (d.tumble) d.pitchT += DT * d.tumbleV * lerp(1, CALM_SLOW, calm) * (1 + wild * 1.5 + sogE);
+    if (d.tumble) d.pitchT += DT * d.tumbleV * lerp(1, CALM_SLOW, calm) * (1 + wild * 1.5);
     if (d.fore) {
       // ganz vorne: nicht weggeschoben (sie schweben zwischen Person und Screen), nur unscharf
       d.cx = x; d.cy = y;
@@ -714,40 +643,32 @@ function draw() {
       const k = 1 - Math.exp(-3 * DT);
       d.dx += (vx * Math.min(f, 0.95) - d.dx) * k; d.dy += (vy * Math.min(f, 0.95) - d.dy) * k;
     }
-    // Druckwelle der Explosion: alles wird nach aussen geschleudert
-    if (shockT < 0.6) {
-      const cx0 = space.x, cy0 = height * 0.55, vx = x - cx0, vy = y - cy0, D = Math.hypot(vx, vy) || 1;
-      const ring = Math.exp(-Math.pow((D - shockT * width * 2.2) / (width * 0.25), 2));
-      d.dx += vx / D * SHOCK * width * ring * 18 * DT * (d.big ? 0.5 : 1);
-      d.dy += vy / D * SHOCK * width * ring * 18 * DT * (d.big ? 0.5 : 1);
-    }
     d.cx = x + d.dx; d.cy = y + d.dy;
-    d.splitA += DT * d.spin * (0.12 + explodeE * 0.6);
-    // Nachbilder im Sog
-    if (sogE > 0.05 && !d.big) {
-      d.trailT += DT;
-      if (d.trailT > SOG_TRAIL_DT) {
-        d.trailT = 0;
-        d.trail.unshift([d.cx, d.cy, d.drawScale, d.rot]);
-        if (d.trail.length > SOG_TRAIL) d.trail.length = SOG_TRAIL;
-      }
-    } else if (d.trail.length) d.trail.length = 0;
     // Stille: die kleinen sinken nacheinander ins Dunkel, die grossen bleiben
     let silent = d.big ? SILENT_BIG : d.deep ? SILENT_DEEP : SILENT_SMALL;
     let order = ease(constrain(calm * 1.6 - d.fade * 0.6, 0, 1));
-    d.level = lerp(lerp(1, silent, order), 1, sogE);   // im Sog sind auch die leisen wieder da
+    d.level = lerp(1, silent, order);
   }
 
-  // die grossen machen einander Platz
+  // die grossen machen einander Platz – weich: es wird nur ein Ziel-Abstand berechnet, dem die Formen
+  // träge folgen (kein Stoss, der sich aufschaukelt)
   const bigs = dands.filter(d => d.big);
+  for (const A of bigs) { A.gtx = 0; A.gty = 0; }
   for (let i = 0; i < bigs.length; i++) for (let j = i + 1; j < bigs.length; j++) {
     let A = bigs[i], B = bigs[j];
     let need = (A.stamp.ext * A.drawScale + B.stamp.ext * B.drawScale) * BIG_GAP;
     let vx = B.cx - A.cx, vy = B.cy - A.cy, D = Math.hypot(vx, vy) || 1;
     if (D < need) {
-      let push = (need - D) * 0.5 * (1 - Math.exp(-4 * DT)) / D;
-      A.dx -= vx * push; A.dy -= vy * push; B.dx += vx * push; B.dy += vy * push;
+      const o = (need - D) / need, soft = o * o * (3 - 2 * o);          // sanft ansteigend statt hart
+      const push = soft * need * 0.5 / D;
+      A.gtx -= vx * push; A.gty -= vy * push; B.gtx += vx * push; B.gty += vy * push;
     }
+  }
+  const gk = 1 - Math.exp(-DT / BIG_GAP_SMOOTH);
+  for (const A of bigs) {
+    A.gx = (A.gx || 0) + (A.gtx - (A.gx || 0)) * gk;
+    A.gy = (A.gy || 0) + (A.gty - (A.gy || 0)) * gk;
+    A.cx += A.gx; A.cy += A.gy;
   }
 
   for (let d of dands) {
@@ -757,41 +678,21 @@ function draw() {
       if (vis < 0.01) continue;
     }
     let st = d.stamp, sc = d.drawScale;
-    let al = level * d.level * depthBright(d.z) * vis * (d.big ? 1 : SMALL_LEVEL * (1 + SOG_BRIGHT * sogE)) * (1 + PULSE_LIGHT * d.beat) * d.sogVis
-      * (1 - echoAmt * 0.75) * (1 - KALEIDO * sogE) * (1 + flash)
-      * (d.z < 0 && !d.fore ? lerp(1, 0.5, constrain(-d.z / 0.3, 0, 1)) : 1);   // ganz nahe nicht ausbrennen lassen   // mit Echo/Spiegelung dunkler, damit es nicht ausbrennt
+    let al = level * d.level * depthBright(d.z) * vis * (d.big ? 1 : SMALL_LEVEL) * (1 + PULSE_LIGHT * d.beat)
+      * (1 - echoAmt * 0.75);   // mit Echo dunkler, damit es nicht ausbrennt
     if (al < 0.01) continue;
     let rot = d.rot + wild * SHAKE * d.shakeA * (1 + d.burst) * wob(d.rs, d.sh * 0.5);
     let m = wild * constrain(0.5 + 0.9 * wob(d.seed + 5, tt * 0.8), 0, 1);
-    // Nachbilder im Sog (hinter der Form)
-    if (d.trail.length && !d.fore && !d.crowd) echoes(d, st, al);
-    // ganz rechts: in 2 oder 3 Teile teilen, die auseinanderwandern
-    // ganz rechts: noch mehr Teile, die weit auseinanderfliegen (Explosion)
-    const parts = d.fore || d.crowd || splitE < 0.01 ? 1 : d.parts + Math.round(explodeE * EXPLODE_PARTS);
-    if (parts === 1) { drawForm(d, st, sc, al, rot, m, vis, tt); continue; }
-    const cx0 = d.cx, cy0 = d.cy, yaw0 = d.yaw;
-    const scP = sc * lerp(1, parts >= 3 ? SPLIT_SCALE3 : SPLIT_SCALE, splitE) * lerp(1, 0.8, explodeE);
-    for (let p = 0; p < parts; p++) {
-      const a = d.splitA + p * TWO_PI / parts + (0.3 * splitE + 1.5 * explodeE) * wob(d.seed + p, slowT * 0.1 + explodeE * T * 0.3);
-      const dist = splitE * SPLIT_DIST * st.ext * sc * (1 + explodeE * EXPLODE_DIST * (0.6 + 0.8 * ((d.seed * (p + 1)) % 1)));
-      d.cx = cx0 + Math.cos(a) * dist; d.cy = cy0 + Math.sin(a) * dist;
-      d.yaw = yaw0 + p * 1.9 + explodeE * T * (p % 2 ? 1 : -1);
-      noLive = p >= 2;
-      drawForm(d, st, scP, al * lerp(1, 0.9, splitE), rot + p * 0.8 * splitE + explodeE * T * 0.7 * (p % 2 ? -1 : 1), m, vis, tt);
-    }
-    noLive = false;
-    d.cx = cx0; d.cy = cy0; d.yaw = yaw0;
+    drawForm(d, st, sc, al, rot, m, vis, tt);
   }
 
   drawAttack();
   updateSeeds();
   drawFireflies();
-  drawShock();
   ctx.setTransform(PD, 0, 0, PD, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
-  keepEcho();          // Bild für das Zeit-Echo merken (vor Spiegelung/Invertierung)
-  drawKaleido();
+  keepEcho();          // Bild für das Zeit-Echo merken (vor der Invertierung)
   if (inv) {           // invertieren: Schwarz ↔ Weiss
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'difference';
@@ -814,21 +715,15 @@ function drawForm(d, st, sc, al, rot, m, vis, tt) {
     // dreht sie sich weg (Überschlag, Drehung), wird die andere Schicht zur vorderen – heller,
     // grösser und mit mehr Parallaxe.
     const facing = M[8], wF = (facing + 1) / 2;
-    // ganz vorne (im Sog-Trichter am Rand): unscharf wie vor der Kamera
-    if (!d.big && dofOn && st.BOKEH && d.z < -0.02) {
-      const bk = constrain(-d.z / 0.25, 0, 1) * 0.7;
-      stamp(st.BOKEH, st, d, rot, sc, al * bk);
-      al *= 1 - bk * 0.6;
-    }
     let k = st.ext * sc * SHELL_PAR;
-    let ox = k * (M[2] - facing * (person.x - 0.5) * 2), oy = k * M[5];
+    let ox = k * (M[2] - facing * (viewX - 0.5) * 2), oy = k * M[5];
     stamp(st.H, st, d, rot, sc * (1 - SHELL_SCALE * facing), al * lerp(1, BACK_DIM, wF), -ox, -oy);
     if (!d.big) halo(d, sc, al);
     if (d.big) m = 0;
     const aF = al * lerp(BACK_DIM, 1, wF), sF = sc * (1 + SHELL_SCALE * facing);
     stamp(st.F, st, d, rot, sF, aF * (1 - m * 0.85), ox, oy);
     if (m > 0.08 && st.V) stamp(st.V, st, d, rot, sF, aF * m, ox, oy);
-    if (!noLive) liveHairs(d, M, sc, al, tt);
+    liveHairs(d, M, sc, al, tt);
   } else if (d.fore) {
     stamp(dofOn && st.BOKEH ? st.BOKEH : st.ALL, st, d, rot, sc, level * d.level * FORE_ALPHA);
   } else {
@@ -837,15 +732,6 @@ function drawForm(d, st, sc, al, rot, m, vis, tt) {
     let sc2 = sc * (d.crowd ? lerp(0.7, 1, vis) : 1);
     if (bz < 1) stamp(d.crowd && m > 0.5 ? st.ALLB : st.ALL, st, d, rot, sc2, al * (1 - bz));
     if (bz > 0) stamp(st.BLUR, st, d, rot, sc2, al * bz);
-  }
-}
-
-// Nachbilder: die Form an ihren letzten Positionen, immer schwächer
-function echoes(d, st, al) {
-  const ly = st.ALL || st.F;
-  for (let i = 0; i < d.trail.length; i++) {
-    const t = d.trail[i];
-    stamp(ly, st, { cx: t[0], cy: t[1], flip: 1 }, t[3], t[2] * (1 + 0.04 * (i + 1)), al * SOG_ECHO * sogE * (1 - (i + 1) / (d.trail.length + 1)));
   }
 }
 
@@ -874,23 +760,18 @@ function halo(d, sc, al) {
 }
 
 // Lebendige Haare: jedes Frame in 3D gedreht, beleuchtet und projiziert. Jedes schwingt für sich
-// (eigenes Tempo, Welle vom Ansatz zur Spitze), nah schlagen sie aus, im Sog legen sie sich in die
-// Strömung, und am Schatten biegen sie sich um ihn herum.
+// (eigenes Tempo, Welle vom Ansatz zur Spitze), nah schlagen sie aus und greifen nach der Person.
 function liveHairs(d, M, sc, al, tt) {
   const st = d.stamp;
   if (!st.live.length) return;
   const ext = st.ext, swayK = 1 + wild * SWAY_WILD;
   let leanA = 0, leanK = 0;
-  if (sogE > 0.01) {
-    const v = sogVel(d.cx, d.cy, 1);
-    if (v[0] || v[1]) { leanA = Math.atan2(-v[1], -v[0]); leanK = sogE * SOG_LEAN; }
-  }
+  if (stand > 0.01 && d.orbLean !== undefined) { leanA = d.orbLean; leanK = stand * DREH_LEAN; }   // Standbild: Haare wehen in der Drehung
   if (attack > 0.01) {   // nach der Person greifen
     const q = personNear(d.cx, d.cy), D = Math.hypot(q[0] - d.cx, q[1] - d.cy);
     const k = attack * ATTACK_LEAN * Math.exp(-D / (width * 0.4));
     if (k > leanK) { leanA = Math.atan2(q[1] - d.cy, q[0] - d.cx); leanK = k; }
   }
-  const lenK = 1 + sogE * SOG_STRETCH, twist = sogE * SOG_TWIST + explodeE * 0.2;
   for (const h of st.live) {
     const s = h.seed + d.seed;                 // gleiche Vorlage, aber jede Form schwingt anders
     const [dx, dy, dz] = rot3(M, h.d), [qx, qy, qz] = rot3(M, h.q), [nx, ny, nz] = rot3(M, h.n);
@@ -910,15 +791,15 @@ function liveHairs(d, M, sc, al, tt) {
     for (let j = 0; j < n; j++) {
       const t = j / n;
       if (j > 0) theta += h.curl + h.wave * Math.sin(h.ph + j * 1.3);
-      theta += h.amp * swayK * wob(s, ts - j * 0.35) * (j + 1) / n + tw * (j === 0 ? 1 : 0.4) + twist * (j + 1) * (s % 2 < 1 ? 1 : -1);
+      theta += h.amp * swayK * wob(s, ts - j * 0.35) * (j + 1) / n + tw * (j === 0 ? 1 : 0.4);
       const c = Math.cos(theta), sn = Math.sin(theta);
       let ux = c * dx + sn * qx + phi * nx, uy = c * dy + sn * qy + phi * ny, uz = c * dz + sn * qz + phi * nz;
       const ul = Math.hypot(ux, uy, uz) || 1;
-      const len = h.segs[j] * (lenK > 1 ? lenK * (0.7 + 0.3 * wob(s + 400, ts * 2 + j)) : 1);
+      const len = h.segs[j];
       const x2 = x + ux / ul * len, y2 = y + uy / ul * len, z2 = z + uz / ul * len;
       const pf2 = 1 + z2 / ext * PERSPECTIVE;
       let sx = (x2 * pf2 - x * pf) * sc, sy = (y2 * pf2 - y * pf) * sc;
-      if (leanK > 0) {   // in die Strömung legen (zur Spitze hin mehr)
+      if (leanK > 0) {   // zur Person hin legen (zur Spitze hin mehr)
         let a0 = Math.atan2(sy, sx), dA = Math.atan2(Math.sin(leanA - a0), Math.cos(leanA - a0));
         let a1 = a0 + dA * leanK * (j + 1) / n, L2 = Math.hypot(sx, sy);
         sx = Math.cos(a1) * L2; sy = Math.sin(a1) * L2;
@@ -932,74 +813,56 @@ function liveHairs(d, M, sc, al, tt) {
   }
 }
 
-// ---------- Sog ----------
-function updateSog() {
-  const still = stillFor / 1000 > SOG_AFTER && person.near >= SOG_MIN_NEAR;
-  const target = SOG && (still || sogForce) ? 1 : 0;
-  sog += (target - sog) * (1 - Math.exp(-DT / (target > sog ? SOG_IN : SOG_OUT)));
-  sogE = ease(constrain(sog, 0, 1));
-  sogPhase = sogE < 0.002 ? 0 : sogPhase + DT * sogE;
-  sogRev = Math.sin(sogPhase * SOG_REVERSE + 1.3);   // bremst, kehrt um, dreht wieder an
-  sogSpin = sogE < 0.002 ? 0 : sogSpin + DT * sogE * sogRev;
-  sogC.x = 0.5 + SOG_WANDER * Math.sin(sogPhase * 0.31);
-  sogC.y = SOG_CENTER_Y + SOG_WANDER * 0.6 * Math.sin(sogPhase * 0.23 + 1);
+// ---------- Standbild ----------
+// Nach STAND_AFTER Sekunden ohne Bewegung setzt es ein; bewegt sich jemand, gleitet alles zurück an seinen Platz.
+function updateStand() {
+  const still = stillFor / 1000 > STAND_AFTER;
+  const target = standForce || still ? 1 : 0;
+  stand += (target - stand) * (1 - Math.exp(-DT / (target > stand ? STAND_IN : STAND_OUT)));
+  // die Uhr des Standbilds läuft erst ab seinem Beginn → alles startet sanft aus der Ruhelage
+  drehT = stand < 0.002 ? 0 : drehT + DT;
+  // gedachte Person, die langsam hin und her geht (wie mit der Maus nach links und rechts):
+  // zwei überlagerte, langsame Schwingungen → weich, nie mechanisch gleich
+  const w = drehT * TWO_PI / DREH_SWAY_TIME;
+  const sway = 0.5 + DREH_SWAY * (0.8 * Math.sin(w) + 0.2 * Math.sin(w * 2.37));
+  viewX = lerp(person.x, sway, ease(stand));
+  drehTilt = DREH_TILT * stand * (0.7 * Math.sin(w * 0.83) + 0.3 * Math.sin(w * 1.7));
 }
-// Position (Anteil Breite/Höhe) im Wirbel: innen dreht es schneller als aussen → Spirale.
-// Gerechnet in Bildanteilen (nicht in Pixeln) → der Wirbel ist so hoch wie der Screen und
-// füllt ihn ganz, statt alles nach links/rechts hinauszuschleudern.
-// k: vorne 1, hinten kleiner (die Ebenen drehen verschieden schnell).
-// Kleine Formen im Sog: jede kreist auf einer Spirale langsam nach innen, sinkt dabei in die Tiefe,
-// verschwindet in der Mitte und taucht am Rand wieder auf. Start genau dort, wo die Form gerade ist.
-function sogInfall(d, bx, by) {
-  // Spirale als Ellipse, die genau in den Screen passt (Mitte → Rand = 0 → 1)
-  const ex = Math.min(sogC.x, 1 - sogC.x), eyU = sogC.y, eyD = 1 - sogC.y;
-  const vx = (bx - sogC.x) / ex, vy = (by - sogC.y) / (by < sogC.y ? eyU : eyD);
-  if (!d.sogInit) {
-    d.sogInit = true; d.sogWrap = false;
-    d.sogAng = Math.atan2(vy, vx);
-    d.sogU = constrain(1 - Math.pow(Math.hypot(vx, vy) / SOG_R, 2), 0, 0.9);
+// Wirbel ohne Sog: um welchen Winkel sich ein Punkt (Bildanteile) in diesem Frame um die Mitte dreht.
+// Der Abstand wird auf einer Ellipse gemessen, die so hoch und breit ist wie der Screen. y zeigt nach
+// unten → ein wachsender Winkel ist der Uhrzeigersinn. Innen schneller als aussen; k: vorne 1, hinten langsamer.
+function orbitStep(x, y, k) {
+  const ux = (x - 0.5) / 0.5, uy = (y - VP_Y) / 0.5, r = Math.hypot(ux, uy);
+  return DT * stand * DREH_ORBIT * k / (DREH_ORBIT_CORE + r);
+}
+// dreht einen Punkt (Bildanteile) auf seiner Ellipse um die Mitte – der Abstand bleibt gleich
+function orbitRot(x, y, a) {
+  const ux = x - 0.5, uy = y - VP_Y, c = Math.cos(a), s = Math.sin(a);
+  return [0.5 + ux * c - uy * s, VP_Y + ux * s + uy * c];
+}
+// Position im Standbild: Drehen um die Mitte (jede Form behält ihren Abstand), leichtes Schwanken
+// des ganzen Raums (vordere mehr als hintere → Tiefe) und ein ganz leichtes, eigenes Schweben.
+// Der Drehwinkel bleibt erhalten: kommt die Drehung zum Stehen, bleiben die Formen, wo sie sind
+// (kein Zurückspringen quer übers Bild).
+function standPos(d, bx, by, z) {
+  const depthK = 1.3 - 0.6 * constrain(z, 0, 1.5) / 1.5;   // vorne mehr, hinten weniger
+  if (stand > 0.002) d.orbA = (d.orbA || 0) + orbitStep(bx, by, depthK);
+  if (d.orbA) {
+    [bx, by] = orbitRot(bx, by, d.orbA);
+    // Richtung der Bewegung (im Uhrzeigersinn, auf dem Screen) → die Haare wehen entgegengesetzt
+    const ang = Math.atan2((by - VP_Y) / 0.5, (bx - 0.5) / 0.5);
+    d.orbLean = Math.atan2(-Math.cos(ang) * height, Math.sin(ang) * width);
   }
-  const dir = d.deep ? -SOG_COUNTER : 1;
-  d.sogU += DT * SOG_INFALL * sogE * (d.deep ? 0.6 : 1) * (0.7 + 0.6 * (d.seed % 1));
-  if (d.sogU >= 1) { d.sogU -= 1; d.sogWrap = true; d.sogAng = random(TWO_PI); d.trail.length = 0; }
-  const R = SOG_R * Math.sqrt(1 - d.sogU);        // sqrt → gleichmässig über die Fläche verteilt
-  d.sogAng += DT * sogE * dir * sogRev * SOG_SWIRL * 0.8 / (0.12 + R * 0.5);
-  d.sogR = R;
-  // in der Mitte ausblenden, am Rand nach dem Wiederauftauchen einblenden
-  const fade = Math.min(1, (1 - d.sogU) / 0.15) * (d.sogWrap ? Math.min(1, d.sogU / 0.08) : 1);
-  d.sogVis = lerp(1, fade, sogE);
-  const wob2 = 1 + 0.06 * Math.sin(sogPhase * 0.8 + d.rs);   // Spirale atmet leicht
-  // Trichter-Scheibe im Raum kippen (um eine langsam drehende Achse) → eine Seite kommt nach vorn
-  let ux = Math.cos(d.sogAng) * R * wob2, uy = Math.sin(d.sogAng) * R * wob2;
-  const psi = sogPhase * SOG_PRECESS, phi = SOG_TILT * Math.sin(sogPhase * 0.21);
-  const cp = Math.cos(psi), sp = Math.sin(psi);
-  let ax = ux * cp + uy * sp, ay = -ux * sp + uy * cp;
-  d.sogTiltZ = -ay * Math.sin(phi) * SOG_TILT_Z * sogE;
-  ay *= Math.cos(phi);
-  ux = ax * cp - ay * sp; uy = ax * sp + ay * cp;
-  const tx = sogC.x + ux * ex, ty = sogC.y + uy * (uy < 0 ? eyU : eyD);
-  return [lerp(bx, tx, sogE), lerp(by, ty, sogE)];
-}
-function sogWarp(bx, by, k) {
-  const vx = bx - sogC.x, vy = by - sogC.y, r = Math.hypot(vx, vy);
-  const a = sogSpin * SOG_SWIRL * k / (0.12 + r);
-  const pull = 1 - SOG_PULL * k * (0.85 + 0.15 * Math.sin(sogPhase * 0.7));
-  const c = Math.cos(a), s = Math.sin(a);
-  const wx = (vx * c - vy * s) * pull, wy = (vx * s + vy * c) * pull;
-  return [lerp(bx, sogC.x + wx, sogE), lerp(by, sogC.y + wy, sogE)];
-}
-// Geschwindigkeit (Pixel/s) im Wirbel – für Glühpunkte und gelöste Haare
-function sogVel(x, y, k = 1) {
-  if (sogE < 0.001) return [0, 0];
-  const vx = x / width - sogC.x, vy = y / height - sogC.y, r = Math.hypot(vx, vy) || 1e-3;
-  const w = SOG_SWIRL * k * sogRev / (0.12 + r);
-  const inflow = SOG_INFLOW * Math.abs(k);
-  return [(-vy * w - vx / r * inflow) * sogE * width, (vx * w - vy / r * inflow) * sogE * height];
+  if (stand <= 0.002) return [bx, by];
+  const a = drehTilt * depthK;
+  const px = (bx - 0.5) * width, py = (by - VP_Y) * height, c = Math.cos(a), sn = Math.sin(a);
+  const fx = DREH_FLOAT * stand * wob(d.rs + 70, T * 0.07), fy = DREH_FLOAT * stand * wob(d.rs + 80, T * 0.06);
+  return [0.5 + (px * c - py * sn) / width + fx, VP_Y + (px * sn + py * c) / height + fy];
 }
 
 // ---------- Loslassen ----------
 function updateSeeds() {
-  seedAcc += (SEED_RATE * calm + SOG_SEEDS * sogE) * DT;
+  seedAcc += SEED_RATE * calm * DT;
   const src = dands.filter(d => d.front && d.level > 0.3);
   while (seedAcc >= 1 && seeds.length < SEEDS && src.length) {
     seedAcc -= 1;
@@ -1027,46 +890,33 @@ function updateSeeds() {
     });
   }
   if (swarmAcc > 1) swarmAcc = 1;
-  // Explosion: Haar-Splitter fliegen radial aus den Formen
-  shardAcc += EXPLODE_SHARDS * explodeE * DT + (shockT < 0.05 ? 40 : 0);
-  const fr = dands.filter(d => d.front);
-  while (shardAcc >= 1 && seeds.length < SEEDS + SWARM_MAX + 80 && fr.length) {
-    shardAcc -= 1;
-    const d = random(fr), a = random(TWO_PI), r = d.stamp.ext * d.drawScale * random(0.1, 0.4);
-    seeds.push({
-      fast: true, shard: true, x: d.cx + cos(a) * r, y: d.cy + sin(a) * r, a, ang: a, speed: width * random(0.3, 0.9),
-      vis: width * random(0.03, 0.08), sp: random(LONG_SPRITES), sp2: random(LONG_SPRITES),
-      fl: random([-1, 1]), bend: 0, px: width / 446 * random(1.4, 2.4),
-      life: random(0.6, 1.6), age: 0, seed: random(1000), b: random(0.5, 1), spin: 0,
-    });
-  }
-  if (shardAcc > 1) shardAcc = 1;
   const v = lerp(SEED_SPEED, SEED_SPEED * 25, wild) * width;
   for (let i = seeds.length - 1; i >= 0; i--) {
     let s = seeds[i];
     if (s.fast) {
+      // nah: schnell durchs Bild schwirrende Haare
       s.age += DT;
-      if (s.age > s.life || (wild < 0.05 && !s.shard)) { seeds.splice(i, 1); continue; }
-      s.a += wob(s.seed, T * 1.5) * (s.shard ? 1 : 4) * DT;
-      let sp = (s.shard ? s.speed : SWARM_SPEED * width) * (0.6 + 0.4 * wob(s.seed + 2, T));
-      let sv = sogVel(s.x, s.y);
-      s.x += cos(s.a) * sp * DT + sv[0] * DT; s.y += sin(s.a) * sp * DT + sv[1] * DT;
-      let env = min(1, s.age / (s.shard ? 0.05 : 0.3)) * min(1, (s.life - s.age) / 0.6) * (s.shard ? 1 : wild);
+      if (s.age > s.life || wild < 0.05) { seeds.splice(i, 1); continue; }
+      s.a += wob(s.seed, T * 1.5) * 4 * DT;
+      let sp = SWARM_SPEED * width * (0.6 + 0.4 * wob(s.seed + 2, T));
+      s.x += cos(s.a) * sp * DT; s.y += sin(s.a) * sp * DT;
+      let env = min(1, s.age / 0.3) * min(1, (s.life - s.age) / 0.6) * wild;
       strokeVis(ctx, PD, 0, 0, s.x, s.y, s.a + PI, s.vis, s.sp, s.fl, env * s.b * BRIGHTNESS / 255 * 1.5, s.px);
       if (s.x < -width * 0.2 || s.x > width * 1.2 || s.y < -height * 0.1 || s.y > height * 1.1) seeds.splice(i, 1);
       continue;
     }
+    // gelöste Striche treiben langsam davon
     s.age += DT * (1 + wild * 6);
     if (s.age > s.life) { seeds.splice(i, 1); continue; }
     let dir = s.a + wob(s.seed, T * 0.15) * 0.8 + wild * wob(s.seed + 3, T * 2) * 3;
     let vx = cos(dir), vy = sin(dir) * (1 - SEED_RISE) - SEED_RISE;
-    let sv = sogVel(s.x, s.y, lerp(1, 0.5, s.z));
-    s.x += vx * v * DT * (1 - sogE * 0.7) + sv[0] * DT; s.y += vy * v * DT * (1 - sogE * 0.7) + sv[1] * DT;
-    s.ang += s.spin * DT + wild * 0.2 * wob(s.seed + 9, T * 3);
-    if (sogE > 0.01 && (sv[0] || sv[1])) {   // im Sog: in Strömungsrichtung ausrichten
-      let ta = Math.atan2(-sv[1], -sv[0]), dA = Math.atan2(Math.sin(ta - s.ang), Math.cos(ta - s.ang));
-      s.ang += dA * min(1, 2 * DT) * sogE;
+    s.x += vx * v * DT; s.y += vy * v * DT;
+    if (stand > 0.002) {   // Standbild: die gelösten Striche drehen mit und legen sich in die Drehung
+      const fx0 = s.x / width, fy0 = s.y / height, dA = orbitStep(fx0, fy0, lerp(1.2, 0.6, s.z));
+      const [nx, ny] = orbitRot(fx0, fy0, dA);
+      s.x = nx * width; s.y = ny * height; s.ang += dA;
     }
+    s.ang += s.spin * DT + wild * 0.2 * wob(s.seed + 9, T * 3);
     let env = min(1, s.age / 2) * min(1, (s.life - s.age) / 5);
     let al = env * s.b * lerp(0.9, 0.5, wild);
     let A = al * BRIGHTNESS / 255 * 1.6, h = s.vis / 2;
@@ -1122,16 +972,22 @@ function drawFireflies() {
     let dk = lerp(1.2, 0.5, f.z);   // hintere bewegen sich langsamer
     f.x += cos(ang) * speed * f.v * DT * dk;
     f.y += sin(ang) * speed * f.v * DT * width / height * dk;
-    let sv = sogVel(f.x * width, f.y * height, f.z > 0.6 ? -SOG_COUNTER * 0.7 : 1);
-    f.x += sv[0] * DT / width; f.y += sv[1] * DT / height;
     if (f.x < -0.02) f.x += 1.04; if (f.x > 1.02) f.x -= 1.04;
     if (f.y < -0.02) f.y += 1.04; if (f.y > 1.02) f.y -= 1.04;
-    let par = (person.x - 0.5) * PARALLAX * (f.z - FOCUS_Z) * 2 * width;
+    if (stand > 0.002) {   // Standbild: mitdrehen um die Mitte (hintere langsamer)
+      const k = 1.1 - 0.6 * f.z;
+      [f.x, f.y] = orbitRot(f.x, f.y, orbitStep(f.x, f.y, k));
+    }
+    let par = (viewX - 0.5) * PARALLAX * (f.z - FOCUS_Z) * 2 * width;
     if (attack > 0.01) {   // die Glühpunkte schwärmen um die Person
       const q = personPoint(wob(f.seed + 7, T * 0.3) * 1.2, 0.2 + 0.8 * (0.5 + 0.5 * wob(f.seed + 8, T * 0.3)));
       f.x += (q[0] / width - f.x) * attack * 1.2 * DT; f.y += (q[1] / height - f.y) * attack * 1.2 * DT;
     }
     let pp = [f.x * width + par, f.y * height];
+    if (stand > 0.002) {   // Standbild: schwanken mit (hintere weniger)
+      const a = drehTilt * (1.1 - 0.6 * f.z), qx = pp[0] - width / 2, qy = pp[1] - VP_Y * height;
+      pp = [width / 2 + qx * Math.cos(a) - qy * Math.sin(a), VP_Y * height + qx * Math.sin(a) + qy * Math.cos(a)];
+    }
     f.ph += DT * f.rate * lerp(1, 4, wild);
     let tw = 0.5 + 0.5 * sin(f.ph); tw *= tw;
     let s = FF_SIZE * (width / 1000) * f.size * (0.8 + 0.4 * tw) * 2.5 * lerp(1.35, 0.5, f.z);
@@ -1150,7 +1006,7 @@ function drawFireflies() {
 }
 
 // ---------- Bereich der Person ----------
-// Die Silhouette (Schultern/Kopf) wird weiter berechnet, aber nicht mehr als Schatten gezeichnet:
+// Die Silhouette (Schultern/Kopf) wird berechnet, aber nicht als Schatten gezeichnet:
 // sie ist das Ziel, auf das sich die Formen stürzen.
 const space = { x: 0, rx: 1, ry: 1 };
 let voidX = 0.5;
@@ -1243,24 +1099,9 @@ function drawAttack() {
   }
 }
 
-// ---------- Explosion: Druckwelle ----------
-function drawShock() {
-  if (shockT === 0) flash = 0.8;
-  if (shockT > 0.7) return;
-  const t = shockT / 0.7, r = shockT * width * 2.2;
-  ctx.setTransform(PD, 0, 0, PD, 0, 0);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.strokeStyle = '#fff';
-  for (let i = 0; i < 3; i++) {
-    ctx.globalAlpha = (1 - t) * 0.25 / (i + 1);
-    ctx.lineWidth = width * (0.01 + i * 0.02) * (1 - t * 0.5);
-    ctx.beginPath(); ctx.arc(space.x, height * 0.55, r, 0, TWO_PI); ctx.stroke();
-  }
-}
-
 // ---------- Invertieren / Flackern ----------
 function updateInvert() {
-  const p = invOn ? ease(constrain((person.near - INVERT_FROM) / (1 - INVERT_FROM), 0, 1)) * (1 - sogE) : 0;
+  const p = invOn ? ease(constrain((person.near - INVERT_FROM) / (1 - INVERT_FROM), 0, 1)) * (1 - stand) : 0;
   invAmt = lerp(invAmt, p, 0.05);
   if (invAmt < 0.02) { inv = false; return; }
   if (T >= invNext) {                  // nie schneller als FLICKER_MIN wechseln
@@ -1272,16 +1113,16 @@ function updateInvert() {
 
 // ---------- Zeit-Echo ----------
 function echoTarget() {
-  return ECHO ? Math.max(wild * ECHO_WILD * (1 - calm), sogE * ECHO_SOG, explodeE * ECHO_EXPLODE) : 0;
+  return ECHO ? wild * ECHO_WILD * (1 - calm) : 0;
 }
 // das letzte Bild, leicht gezoomt/gedreht, als Nachhall unter das neue legen
 function drawEcho() {
   echoAmt = lerp(echoAmt, echoTarget(), 0.05);
   if (echoAmt < 0.01 || !fbValid) return;
   const f = DT * 60;
-  const zoom = 1 + (ECHO_ZOOM * (1 - sogE) + ECHO_ZOOM_SOG * sogE + explodeE * 0.01) * f;
-  const rot = (ECHO_ROT_SOG * sogE * sogRev + wild * 0.004 * wob(3, T * 0.5)) * f;
-  const cx = (sogE > 0.5 ? sogC.x * width : space.x) * PD, cy = (sogE > 0.5 ? sogC.y * height : height - space.ry * 0.5) * PD;
+  const zoom = 1 + ECHO_ZOOM * f;
+  const rot = wild * 0.004 * wob(3, T * 0.5) * f;
+  const cx = space.x * PD, cy = (height - space.ry * 0.5) * PD;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(zoom, zoom); ctx.translate(-cx, -cy);
   ctx.globalCompositeOperation = 'source-over';
@@ -1299,32 +1140,16 @@ function keepEcho() {
   fbg.drawImage(ctx.canvas, 0, 0);
   fbValid = true;
 }
-// Spiegelraum (im Sog): das Bild zweimal gedreht – einmal gespiegelt – darüberlegen → Kaleidoskop
-function drawKaleido() {
-  const k = KALEIDO * sogE * (0.6 + 0.4 * Math.sin(sogPhase * 0.3));
-  if (k < 0.01 || !fbValid) return;
-  const cx = sogC.x * width * PD, cy = sogC.y * height * PD;
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = k;
-  for (let i = 1; i <= 2; i++) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.translate(cx, cy); ctx.rotate(i * TWO_PI / 3 + sogSpin * 0.2 * (i === 1 ? 1 : -1));
-    if (i === 2) ctx.scale(-1, 1);
-    ctx.translate(-cx, -cy);
-    ctx.drawImage(fb, 0, 0);
-    calls++;
-  }
-  ctx.setTransform(PD, 0, 0, PD, 0, 0);
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-}
 
 // ---------- Person ----------
 function readPerson() {
-  let px = poster.position.x, py = poster.position.y;
-  if (abs(px - prevX) > STILL_PX || abs(py - prevY) > STILL_PX) lastMove = millis();
-  prevX = px; prevY = py;
-  stillFor = millis() - lastMove;   // steuert den Sog
+  // Stillstand: gemessen gegen einen festen Ankerpunkt (nicht von Bild zu Bild) → kleines Zittern
+  // vom Tracking oder der Maus setzt den Zähler nicht zurück, nur eine echte Bewegung.
+  const nx = poster.posNormal.x, ny = poster.posNormal.y;
+  if (Number.isFinite(nx) && Number.isFinite(ny)) {
+    if (Math.hypot(nx - prevX, ny - prevY) > STILL_MOVE) { lastMove = millis(); prevX = nx; prevY = ny; }
+  }
+  stillFor = millis() - lastMove;   // steuert das Standbild
   let camX = MIRROR_X ? 1 - poster.posNormal.x : poster.posNormal.x;
   person.x = lerp(person.x, camX, SMOOTHING);
   person.near = lerp(person.near, constrain(map(poster.posNormal.y, 0.15, 0.9, 0, 1), 0, 1), SMOOTHING * 0.7);
@@ -1340,8 +1165,8 @@ function drawHud() {
   const lines = [
     `${fpsSmooth.toFixed(0)} fps   ${calls} drawImage   ${jsMs.toFixed(1)} ms Code/Frame   ${liveCount} 3D-Haare   (p = Auflösung)`,
     `Canvas ${width}×${height}  pixelDensity ${PD}  (Bildschirm ${displayDensity()})  ${browserName()}  Start ${bakeMs.toFixed(0)} ms`,
-    `nah ${person.near.toFixed(2)}  unruhe ${wild.toFixed(2)}  stille ${calm.toFixed(2)}  sog ${sog.toFixed(2)}${sogForce ? ' (g)' : ''}  unschärfe ${dofOn ? 'an' : 'aus'} (b)  still ${(stillFor / 1000).toFixed(0)} s`,
-    `angriff ${attack.toFixed(2)}  teilen ${splitE.toFixed(2)}  explosion ${explodeE.toFixed(2)}  invert ${invAmt.toFixed(2)}${invOn ? '' : ' aus'} (i)  echo ${echoAmt.toFixed(2)}  Haare frei ${seeds.length}  Person ${(space.ry / height * SCREEN_H_M + SCREEN_BOTTOM_M).toFixed(2)} m`,
+    `nah ${person.near.toFixed(2)}  unruhe ${wild.toFixed(2)}  stille ${calm.toFixed(2)}  standbild ${stand.toFixed(2)}${standForce ? ' (t)' : ''}  unschärfe ${dofOn ? 'an' : 'aus'} (b)  still ${(stillFor / 1000).toFixed(0)} s`,
+    `angriff ${attack.toFixed(2)}  invert ${invAmt.toFixed(2)}${invOn ? '' : ' aus'} (i)  echo ${echoAmt.toFixed(2)}  Haare frei ${seeds.length}  Person ${(space.ry / height * SCREEN_H_M + SCREEN_BOTTOM_M).toFixed(2)} m`,
   ];
   const fs = max(11, width / 70), top = 40;
   ctx.font = `${fs}px monospace`;
@@ -1368,7 +1193,7 @@ function keyPressed() {
     PD = pixelDensity(); ctx = drawingContext;
   }
   if (key === 's') saveCanvas('swarm-to-silence', 'png');
-  if (key === 'g') sogForce = !sogForce;
   if (key === 'b') dofOn = !dofOn;
   if (key === 'i') invOn = !invOn;
+  if (key === 't') standForce = !standForce;
 }
