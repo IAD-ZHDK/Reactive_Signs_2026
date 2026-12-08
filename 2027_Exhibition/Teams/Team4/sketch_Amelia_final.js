@@ -39,11 +39,11 @@ let orbitSpeed = [];
 // VARIABLES [CLASS]
 // Store values that control the interaction and animation.
 
-let num = 24;        // Number of invisible water drops
+let num = 20;        // Number of invisible water drops
 let merge = 0;       // How strongly the drops merge (0–1)
 let scaleAmount = 1; // Growth of the drops
 let movement = 0;    // Horizontal movement
-let whirl = 0.25;       // Strength of the whirlpool (0–1)
+let whirl = 0;       // Strength of the whirlpool (0–1)
 
 // Grid settings
 let columns = 65;    // Number of vertical grid columns
@@ -51,7 +51,7 @@ let spacing;         // Distance between grid cells
 let shapeScale = 5;  // Size of geometric shapes relative to the grid
 
 // Fluid settings
-let fluidSpeed = 0.0028; // Speed of organic movement
+let fluidSpeed = 0.0012; // Speed of organic movement
 let whirlRadius = 220;   // Radius of the whirlpool
 let whirlSpeed = 10;    // Rotation speed of the whirlpool
 
