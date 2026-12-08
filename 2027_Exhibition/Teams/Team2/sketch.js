@@ -1,6 +1,6 @@
 // =============================================================
 //  Reactive Signs – «I contain multitudes»
-//  Prototyp «From Swarm to Silence» – Version 3.5 (Angriff statt Void, Invertieren, Explosion, Zeit-Echo, Spiegelraum)
+//  Prototyp «From Swarm to Silence» – Version 3.8 (Basis 3.5 von Gil; ohne Teilen/Explosion und Sog, Mitdrehen, weit weg keine Angreifer)
 //  p5.js 2.0 + Poster-Library
 //
 //  When a screen gets too loud, we instinctively step back …
@@ -9,14 +9,15 @@
 //                 zusätzliche Formen drängen sich dazu, Glühpunkte schiessen herum.
 //  zurückgehen  → SILENCE: die meisten Formen sinken ins Dunkel, die grossen atmen langsam.
 //                 Einzelne Striche lösen sich (Loslassen) und treiben davon.
-//  stillstehen  → SOG: wer einige Sekunden ganz ruhig steht, zieht den Raum in einen
+//  Mitdrehen   → geht man seitlich, drehen sich die Formen um die eigene Achse mit (3D), v. a. weit weg.
+//  (ausgeschaltet) stillstehen → SOG: wer einige Sekunden ganz ruhig steht, zieht den Raum in einen
 //                 langsamen Wirbel. Vordere Formen kreisen schneller als hintere, alles wird
 //                 in die Tiefe gezogen, gelöste Haare strömen mit. Bewegt man sich, gleitet
 //                 alles zurück.
 //  Angriff      → kein Void mehr: der Bereich der Person wird von Formen gespürt und angegriffen.
 //                 Je näher/grösser, desto mehr Formen drängen heran, stossen zu, prallen ab.
 //  ganz nah     → Bild und Formen invertieren und flackern (höchstens 3 Wechsel pro Sekunde).
-//  rechts       → die Formen teilen sich; ganz rechts explodieren sie (Druckwelle, Splitter).
+//  (ausgeschaltet) rechts → die Formen teilen sich; ganz rechts explodieren sie (Druckwelle, Splitter).
 //  Zeit-Echo    → jedes Bild hallt nach (gezoomt, gedreht): nah unruhig, im Sog ein Tunnel.
 //  Spiegelraum  → im Sog wird der Raum dreifach gespiegelt (Kaleidoskop).
 //
@@ -71,6 +72,11 @@ const SWAY_WILD = 3.2;          // nah: so viel stärker
 const SWAY_SPEED = [0.12, 0.45];// Tempo-Bereich – jedes Haar hat sein eigenes
 const YAW_SPEED = 0.07;         // Drehung um die senkrechte Achse (rad/s) – ruhig
 const YAW_WILD = 1.0;           // … nah
+// Mitdrehen: geht man seitlich, drehen sich die Formen um ihre eigene Achse mit – als ginge man
+// um echte Körper im Raum herum. Am stärksten, wenn man weiter weg steht.
+const YAW_FOLLOW = 2.6;         // so weit drehen sie sich, wenn man von ganz links nach ganz rechts geht (Winkel)
+const YAW_FOLLOW_NEAR = 0.35;   // nah drehen sie sich nur so viel davon mit (dort greifen sie ja an)
+const YAW_FOLLOW_SMOOTH = 1.0;  // wie träge sie mitdrehen (Sekunden) – nicht ruckartig
 const PITCH = 0.35;             // Kippen nach vorn/hinten
 const ROLL = 0.12;              // leichtes Pendeln in der Bildebene
 const SHELL_PAR = 0.06;         // vordere/hintere Kernschicht verschieben sich gegeneinander (Tiefe im Kern)
@@ -142,6 +148,7 @@ const SEED_LIFE = [12, 22];     // so viele Sekunden treiben sie, bevor sie verb
 const SEED_GLOW = 0.4;          // kleines Leuchten am Kopf (0 = aus)
 
 // ---------- Sog (wenn die Person stillsteht) ----------
+const SOG = false;              // Sog beim Stillstehen (Wirbel, Spiegelraum) – ausgeschaltet (Version 3.6)
 const SOG_AFTER = 12;           // nach so vielen Sekunden Stillstehen beginnt der Sog
 const STILL_PX = 5;             // Bewegung unter so vielen Pixeln (Tracking) zählt als stillstehen
 const SOG_MIN_NEAR = 0;         // nur wenn die Person mindestens so nah ist (0 = immer)
@@ -175,7 +182,7 @@ const SOG_SEEDS = 6;            // so viele Haare pro Sekunde lösen sich zusät
 const SOG_INFLOW = 0.015;       // Glühpunkte/Haare werden so schnell nach innen gezogen (Anteil Breite/s)
 
 // ---------- Angriff (statt Void) ----------
-const ATTACK_FROM = 0.15;       // ab dieser Nähe spüren die Formen die Person
+const ATTACK_FROM = 0.35;       // ab dieser Nähe spüren die Formen die Person (davor ist es ruhig: keine Angreifer)
 const ATTACK_FULL = 0.85;       // hier greifen sie voll an
 const ATTACKERS = 80;           // so viele Formen stossen auf die Person zu (bei vollem Angriff)
 const ATTACK_SIZE = [0.45, 1.0];// Grösse der Angreifer
@@ -213,7 +220,7 @@ const ECHO_ZOOM_SOG = 0.012;    // im Sog: Tunnel – die Echos fliegen nach aus
 const ECHO_ROT_SOG = 0.02;      // … und dreht sich (rad pro Frame)
 
 // ---------- Teilen (Person ganz rechts) ----------
-const SPLIT = true;
+const SPLIT = false;            // Teilen/Explodieren ganz rechts – ausgeschaltet (Version 3.6)
 const SPLIT_FROM = 0.72;        // ab hier (0 = links, 1 = rechts) beginnen die Formen sich zu teilen
 const SPLIT_FULL = 0.9;         // hier sind sie ganz geteilt
 const SPLIT_DIST = 0.5;         // so weit wandern die Teile auseinander (Anteil der Formgrösse)
@@ -675,6 +682,9 @@ function draw() {
     // Drehung im Raum
     let spinK = lerp(YAW_SPEED, YAW_WILD, wild) * lerp(1, CALM_SLOW, calm) * (d.deep ? 0.6 : 1) + sogE * SOG_SPIN;
     d.yaw += DT * d.spin * spinK;
+    // mitdrehen mit der Person (vordere etwas mehr als hintere, wie bei echten Körpern)
+    let fT = (person.x - 0.5) * YAW_FOLLOW * lerp(YAW_FOLLOW_NEAR, 1, 1 - wild) / (1 + 0.5 * Math.max(0, z));
+    d.follow = (d.follow ?? fT) + (fT - (d.follow ?? fT)) * (1 - Math.exp(-DT / YAW_FOLLOW_SMOOTH));
     d.rot = d.rot0 + ROLL * wob(d.rs + 7, slowT * 0.03);
     if (d.tumble) d.pitchT += DT * d.tumbleV * lerp(1, CALM_SLOW, calm) * (1 + wild * 1.5 + sogE);
     if (d.fore) {
@@ -799,7 +809,7 @@ function draw() {
 function drawForm(d, st, sc, al, rot, m, vis, tt) {
   if (d.front) {
     let pitch = (d.tumble ? d.pitchT : PITCH * wob(d.rs + 2, slowT * 0.05)) + wild * SHAKE * 2 * wob(d.rs + 4, tt * 0.5);
-    const M = rotMat(d.yaw, pitch, rot);
+    const M = rotMat(d.yaw + d.follow, pitch, rot);
     // Kern in zwei Schichten. Die eigene «Vorderseite» der Form zeigt in Richtung (M[2], M[5], M[8]):
     // dreht sie sich weg (Überschlag, Drehung), wird die andere Schicht zur vorderen – heller,
     // grösser und mit mehr Parallaxe.
@@ -925,7 +935,7 @@ function liveHairs(d, M, sc, al, tt) {
 // ---------- Sog ----------
 function updateSog() {
   const still = stillFor / 1000 > SOG_AFTER && person.near >= SOG_MIN_NEAR;
-  const target = (still || sogForce) ? 1 : 0;
+  const target = SOG && (still || sogForce) ? 1 : 0;
   sog += (target - sog) * (1 - Math.exp(-DT / (target > sog ? SOG_IN : SOG_OUT)));
   sogE = ease(constrain(sog, 0, 1));
   sogPhase = sogE < 0.002 ? 0 : sogPhase + DT * sogE;
@@ -1182,7 +1192,7 @@ function drawAttack() {
     ctx.drawImage(haloImg, space.x - r, height - space.ry * 0.55 - r, r * 2, r * 2);
     calls++;
   }
-  const n = attack * ATTACKERS;
+  const n = Math.max(0, (attack - 0.08) / 0.92) * ATTACKERS;   // erst ab einem spürbaren Angriff – sonst flitzen weit weg einzelne herum
   const cy = height - space.ry * 0.5;
   for (let i = 0; i < attackers.length; i++) {
     const A = attackers[i], on = i < n;
@@ -1362,4 +1372,3 @@ function keyPressed() {
   if (key === 'b') dofOn = !dofOn;
   if (key === 'i') invOn = !invOn;
 }
-
