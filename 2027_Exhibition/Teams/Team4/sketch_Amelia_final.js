@@ -52,8 +52,8 @@ let shapeScale = 1;  // Size of geometric shapes relative to the grid
 
 // Fluid settings
 let fluidSpeed = 0.0028; // Speed of organic movement
-let whirlRadius = 220;   // Radius of the whirlpool
-let whirlSpeed = 8.5;    // Rotation speed of the whirlpool
+let whirlRadius = 150;   // Radius of the whirlpool
+let whirlSpeed = 18;    // Rotation speed of the whirlpool
 
 // Edge settings
 // Thresholds determine where the liquid becomes visible.
