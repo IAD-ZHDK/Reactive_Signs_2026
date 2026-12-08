@@ -9,7 +9,7 @@
 //
 // =============================================================
 //  Reactive Signs – «I contain multitudes»
-//  Prototyp «From Swarm to Silence» – Version 2
+//  Prototyp «From Swarm to Silence» – Version 2.10 (unten an den Seiten voller)
 //  p5.js 2.0 + Poster-Library
 //
 //  When a screen gets too loud, we instinctively step back …
@@ -28,12 +28,17 @@
 // =============================================================
 
 // ---------- Formen ----------
-const COUNT = 34;               // kleine Formen
-const BIG = 4;                  // grosse
-const BIG_SIZE = [1.5, 2.2];    // Grösse der grossen
-const SIZE_RANGE = [0.55, 1.15];// Grösse der kleinen
+const COUNT = 22;               // mittlere/kleine Formen
+const SIDE_FILL = 14;           // zusätzliche mittlere unten links/rechts neben dem Schatten
+const SIDE_FILL_DEEP = 8;       // … und kleine weiter hinten
+const BIG = 6;                  // grosse
+const BIG_SIZE = [1.2, 2.3];    // Grösse der grossen
+const BIG_SPACING = 0.5;        // Mindestabstand der grossen beim Start (Anteil der Breite)
+const BIG_GAP = 0.55;           // so viel Abstand halten die grossen zueinander (Anteil ihrer Grösse)
+const SIZE_RANGE = [0.75, 1.5]; // Grösse der mittleren/kleinen
 const LAYOUT_SEED = 3;          // andere Zahl = andere Verteilung
-const HAIRS = 160;              // Striche pro kleiner Form (kostet nur beim Start)
+const HAIRS = 220;              // Striche pro mittlerer Form (kostet nur beim Start)
+const POOL_SIZE = 1.4;          // in dieser Grösse werden die mittleren vorgezeichnet (damit sie scharf bleiben)
 const HAIRS_BIG = 700;         // Striche pro grosser Form
 const LONG_SHARE = 0.14;        // Anteil langer, geschwungener Haare (der Rest bildet den dichten Kern)
 const CURL = 0.15;              // wie stark sich die langen Haare biegen (pro Strich)
@@ -53,59 +58,78 @@ const MAX_OUTER = 24;           // … höchstens so viele pro grosser Form
 // ---------- Nah: Swarm ----------
 const CALM_UNTIL = 0.3;         // bis hier ruhig (0 = weit weg, 1 = nah)
 const WILD_FROM = 0.8;          // ab hier ganz unruhig
-const JITTER = 0.004;           // Zittern der ganzen Form (Anteil der Breite)
+const JITTER = 0.008;           // Zittern der ganzen Form (Anteil der Breite)
 const SHAKE = 0.05;             // Hin-und-her-Drehen
 const DANCE_SPEED = 5.5;        // Tempo vom Zittern (klein = weich, gross = nervös)
 const VARIANT = 0.12;           // Unterschied der zwei Varianten jeder Form → Haare «zucken»
-const LIVE = 4;                 // einzeln zuckende Striche pro Form (nah)
+const LIVE = 3;                 // einzeln zuckende Striche pro Form (nah)
 const DANCE = 0.3, TWITCH = 0.55;
-const CROWD = 45;               // zusätzliche kleine, zittrige Formen, die nah dazukommen
-const CROWD_SIZE = [0.4, 1.0];
+const CROWD = 95;               // zusätzliche kleine, zittrige Formen, die nah dazukommen (der Screen wird voll)
+const CROWD_SIZE = [0.6, 1.3];
+const SWARM_RATE = 50;          // nah: so viele Haare pro Sekunde schwirren schnell durchs Bild
+const SWARM_MAX = 110;          // … höchstens so viele gleichzeitig
+const SWARM_SPEED = 0.45;       // … so schnell (Anteil der Breite pro Sekunde)
 const WILD_LEVEL = 1.0;         // Helligkeit nah
 const BASE_LEVEL = 0.75;        // Helligkeit mittel
 
 // ---------- Weit: Silence ----------
 const SILENCE_START = 0.5;      // ab hier (beim Zurückgehen) wird es still
 const SILENCE_FULL = 0.12;      // hier ist es ganz still
-const SILENT_BIG = 0.8;         // Helligkeit der grossen in der Stille
-const SILENT_SMALL = 0.18;      // … der kleinen (sinken ins Dunkel)
-const SILENT_DEEP = 0.05;       // … der ganz hinteren
+const SILENT_BIG = 1.0;         // Helligkeit der grossen in der Stille
+const FOCI = 3;                 // um so viele grosse Formen sammeln sich die anderen in der Stille
+const GATHER = 0.3;             // wie stark sie sich sammeln (0 = gar nicht, 1 = ganz eng) → dazwischen wird es leer
+const GATHER_DEEP = 0.0;        // … die ganz hinteren bleiben verteilt (der Raum bleibt gefüllt und tief)
+const CALM_MOTES = 5;           // so viele Haare treiben in der Stille ganz langsam durch den eigenen Schatten
+const SILENT_SMALL = 1.0;       // … der mittleren/kleinen (werden leiser, bleiben gut sichtbar)
+const SILENT_DEEP = 1.0;        // … der ganz hinteren
 const BREATH = 0.025;           // die grossen atmen in der Stille ganz leicht (Grösse ±)
 const CALM_GROW = 0.06;         // in der Stille etwas grösser
 
 // ---------- Loslassen ----------
 const SEEDS = 90;               // so viele gelöste Striche gleichzeitig (max)
 const SEED_RATE = 5;            // pro Sekunde lösen sich so viele (in voller Stille)
-const SEED_SPEED = 0.012;       // Tempo (Anteil der Breite pro Sekunde) – gaaanz langsam
+const SEED_SPEED = 0.008;       // Tempo (Anteil der Breite pro Sekunde) – gaaanz langsam
 const SEED_RISE = 0.6;          // wie stark sie nach oben treiben (0 = nur nach aussen)
 const SEED_LIFE = [12, 22];     // so viele Sekunden treiben sie, bevor sie verblassen
 const SEED_GLOW = 0.4;          // kleines Leuchten am Kopf (0 = aus)
 
 // ---------- Void ----------
 const VOID = true;
-const VOID_HEIGHT_NEAR = 0.55, VOID_HEIGHT_FAR = 0.5;
-const VOID_WIDTH_NEAR = 0.26, VOID_WIDTH_FAR = 0.2;
-const VOID_MARGIN = 0.02;
+// Grösse aus echten Massen: eine Person (PERSON_M) steht vor dem Screen
+const SCREEN_W_M = 1.0, SCREEN_H_M = 2.5;   // Screen in Metern
+const SCREEN_BOTTOM_M = 0;      // wie hoch über dem Boden der Screen beginnt (Meter)
+const PERSON_M = 1.75;          // Körpergrösse
+const SHOULDER_M = 0.42;        // Schulterbreite des Schattens
+const VOID_SHAPE = 3;           // Form: 2 = Ellipse, 3 = eher Schultern/Kopf (wie ein Schatten), 4 = kastig
+const VOID_FAR = [0.78, 0.72];  // weit weg: Höhe/Breite im Verhältnis zu nah (etwas kleiner)
+const VOID_SOFT = 0.1;          // wie weich der Rand vom Schatten ist (0 = hart)
+const VOID_DARK = 1.0;          // wie dunkel der Schatten ist (1 = ganz schwarz, schneidet die Haare ab)
+const VOID_MARGIN = 0.0;
+// daraus berechnet (Anteil der Screen-Höhe/-Breite):
+const VOID_HEIGHT_NEAR = (PERSON_M - SCREEN_BOTTOM_M) / SCREEN_H_M;
+const VOID_WIDTH_NEAR = SHOULDER_M / SCREEN_W_M / Math.pow(1 - Math.pow((PERSON_M - 0.3 - SCREEN_BOTTOM_M) / (PERSON_M - SCREEN_BOTTOM_M), VOID_SHAPE), 1 / VOID_SHAPE);
+const VOID_HEIGHT_FAR = VOID_HEIGHT_NEAR * VOID_FAR[0], VOID_WIDTH_FAR = VOID_WIDTH_NEAR * VOID_FAR[1];
 const VOID_PUSH = 12;           // wie direkt der Void wegschiebt
 const VOID_RETURN = 0.35;       // wie schnell alles zurückgleitet
 const VOID_SMOOTH = 0.05;
 
 // ---------- Glühpunkte ----------
 const FIREFLIES = 60;
-const FF_SPEED = 0.006, FF_SPEED_NEAR = 0.22;
+const FF_SPEED = 0.004, FF_SPEED_NEAR = 0.22;
 const FF_TRAIL = 1;
 const FF_SIZE = 2.4, FF_BRIGHT = 0.8;
 const FF_BLINK = [0.25, 0.7];
 const FF_SILENT = 0.5;          // Helligkeit in der Stille
 
 // ---------- Raum (3D) ----------
-const ROT_SPEED = 0.02, ROT_WILD = 0.25;
+const ROT_SPEED = 0.012, ROT_WILD = 0.25;
+const CALM_SLOW = 0.35;         // weit weg läuft alles langsamer (0.35 = gut ein Drittel vom Tempo)
 const SPHERE = 0.12;            // grosse: vordere/hintere äussere Haare drehen gegeneinander (Kugel)
 const PERSPECTIVE = 0.3;
 const DEPTH_DIM = 0.3;
-const DEEP_COUNT = 24;
-const DEPTH_SCALE = [1.15, 0.4];
-const DEPTH_BRIGHT = [1.0, 0.28];
+const DEEP_COUNT = 18;
+const DEPTH_SCALE = [1.0, 0.45]; 
+const DEPTH_BRIGHT = [1.0, 0.12];  // Helligkeit vorne → ganz hinten (räumliche Tiefe; kleiner = stärker)
 const PARALLAX = 0.12;
 const ZOOM_NEAR = 0.12;
 
@@ -126,12 +150,12 @@ const CALM_SPRITES = [0, 3, 4, 5, 9, 12, 13, 17, 19, 21, 22, 23, 25, 26, 27, 29,
 
 // ---------- intern ----------
 let atlasSrc = null, glow = null;
-let dands = [], flies = [], stamps = [], seeds = [];
+let dands = [], flies = [], stamps = [], seeds = [], motes = [];
 let person = { x: 0.5, near: 0.5 };
 let wild = 0, calm = 0;
 let lastMove = 0, stillFor = 0, prevX = 0, prevY = 0;
 let showHud = SHOW_HUD;
-let T = 0, DT = 0, seedAcc = 0;
+let T = 0, DT = 0, seedAcc = 0, swarmAcc = 0, slowT = 0;   // slowT läuft in der Stille langsamer
 let calls = 0, jsMs = 0, fpsSmooth = 60, bakeMs = 0;
 let ctx, PD;
 
@@ -147,6 +171,8 @@ async function setup() {
   makeFireflies();
   layout();
   bakeAll();
+  chooseFoci();
+  makeMotes();
   bakeMs = performance.now() - t0;
   randomSeed(millis() + 1);
 }
@@ -188,19 +214,40 @@ function newCanvas(w, h) {
 function layout() {
   randomSeed(LAYOUT_SEED);
   let asp = height / width, taken = [];
-  let rad = (sz) => sz * DANDELION_SIZE * 0.22;
-  let sizes = [];
-  for (let i = 0; i < BIG; i++) sizes.push(random(BIG_SIZE[0], BIG_SIZE[1]));
-  for (let i = 0; i < COUNT; i++) sizes.push(random(SIZE_RANGE[0], SIZE_RANGE[1]));
-  for (let sz of sizes) {
-    let best = null, bestD = -Infinity;
-    for (let k = 0; k < 3; k++) {
+  // die grossen: zufällig verteilt (auch teils über den Rand hinaus, wie in eurer Zeichnung),
+  // nur nie zu nah beieinander. Bewusst NICHT der Platz mit dem meisten Abstand – das sähe geordnet aus.
+  for (let i = 0; i < BIG; i++) {
+    let sz = random(BIG_SIZE[0], BIG_SIZE[1]), pick = null, bestD = -Infinity, fallback = null;
+    for (let k = 0; k < 200 && !pick; k++) {
+      let c = { x: random(-0.04, 1.04), y: random(0.0, 1.0), size: sz, big: true };
+      let dmin = Infinity;
+      for (let t of taken) dmin = min(dmin, dist(c.x, c.y * asp, t.x, t.y * asp));
+      if (dmin >= BIG_SPACING) pick = c;              // der erste Platz, der weit genug weg ist
+      else if (dmin > bestD) { bestD = dmin; fallback = c; }
+    }
+    taken.push(pick || fallback);
+  }
+  // die kleinen dazwischen: Abstand zum Rand der anderen (so wie sie heute aussehen)
+  let rad = (sz, big) => sz * DANDELION_SIZE * (big ? 0.35 : 0.22);
+  for (let i = 0; i < COUNT; i++) {
+    let sz = random(SIZE_RANGE[0], SIZE_RANGE[1]), best = null, bestD = -Infinity;
+    for (let k = 0; k < 4; k++) {
       let c = { x: random(0.05, 0.95), y: random(0.02, 0.98), size: sz };
       let dmin = Infinity;
-      for (let t of taken) dmin = min(dmin, dist(c.x, c.y * asp, t.x, t.y * asp) - rad(t.size) - rad(sz));
+      for (let t of taken) dmin = min(dmin, dist(c.x, c.y * asp, t.x, t.y * asp) - rad(t.size, t.big) - rad(sz, false));
       if (dmin > bestD) { bestD = dmin; best = c; }
     }
     taken.push(best);
+  }
+  // unten links/rechts neben dem Schatten ein paar zusätzliche (dort war es sonst leer)
+  for (let i = 0; i < SIDE_FILL; i++) {
+    let left = i % 2 === 0;
+    taken.push({ x: left ? random(-0.02, 0.3) : random(0.7, 1.02), y: random(0.55, 1.0),
+      size: random(SIZE_RANGE[0], SIZE_RANGE[1]), side: true });
+  }
+  for (let i = 0; i < SIDE_FILL_DEEP; i++) {
+    let left = random() < 0.5;
+    taken.push({ x: left ? random(0, 0.3) : random(0.7, 1), y: random(0.55, 1.0), size: random(0.6, 1.4), deep: true, side: true });
   }
   let groups = [];
   for (let g = 0; g < 6; g++) groups.push({ x: random(0.1, 0.9), y: random(0.05, 0.95) });
@@ -208,17 +255,22 @@ function layout() {
     let c = random() < 0.55
       ? (g => ({ x: g.x + randomGaussian() * 0.09, y: g.y + randomGaussian() * 0.04 }))(random(groups))
       : { x: random(0.02, 0.98), y: random(0.01, 0.99) };
-    taken.push({ x: constrain(c.x, 0.02, 0.98), y: constrain(c.y, 0.01, 0.99), size: random(0.35, 1.6), deep: true });
+    taken.push({ x: constrain(c.x, 0.02, 0.98), y: constrain(c.y, 0.01, 0.99), size: random(0.6, 1.8), deep: true });
   }
   for (let i = 0; i < CROWD; i++)
     taken.push({ x: random(0.02, 0.98), y: random(0.01, 0.99), size: random(CROWD_SIZE[0], CROWD_SIZE[1]), crowd: true });
 
   for (let c of taken) {
-    let big = !c.deep && !c.crowd && c.size > SIZE_RANGE[1];
+    let big = !!c.big;
     dands.push({
       x: c.x, y: c.y, size: c.size, big,
-      deep: !!c.deep, crowd: !!c.crowd, front: !c.deep && !c.crowd,
-      dz: c.crowd ? random(0.05, 0.6) : c.deep ? random(0.6, 1) : big ? random(0, 0.15) : random(0.1, 0.7),
+      deep: !!c.deep, crowd: !!c.crowd, side: !!c.side, front: !c.deep && !c.crowd,
+      // Tiefe aus der Grösse: alle sind «eigentlich» gleich gross – die kleineren sind einfach
+      // weiter hinten (dunkler, bewegen sich weniger). So wirkt es räumlich.
+      dz: big ? random(0, 0.1)
+        : c.crowd ? constrain(map(c.size, CROWD_SIZE[1], CROWD_SIZE[0], 0.2, 0.95) + random(-0.05, 0.05), 0, 1)
+        : c.deep ? constrain(map(c.size, 1.8, 0.6, 0.75, 1) + random(-0.05, 0.05), 0, 1)
+        : constrain(map(c.size, SIZE_RANGE[1], SIZE_RANGE[0], 0.1, 0.85) + random(-0.05, 0.05), 0, 1),
       drift: random(1000), seed: random(1000), rs: random(1000),
       spin: random([-1, 1]) * random(0.6, 1.3),
       flip: random() < 0.5 ? 1 : -1,
@@ -321,12 +373,28 @@ function bakeLayer(list, res) {
   return { c, x: x0 - 1 / res, y: y0 - 1 / res };
 }
 
+// In der Stille sammeln sich die Formen um ein paar grosse (Fokus) – so entsteht leerer Raum
+// dazwischen und das Plakat bekommt Schwerpunkte. Nah verteilen sie sich wieder.
+function chooseFoci() {
+  const asp = height / width;
+  const bigs = dands.filter(d => d.big).sort((a, b) => a.y - b.y);
+  if (!bigs.length) return;
+  const foci = [];
+  for (let i = 0; i < FOCI; i++) foci.push(bigs[floor((i + 0.5) / FOCI * bigs.length)]);
+  for (let d of dands) {
+    if (foci.includes(d) || d.crowd || d.side) continue;   // die unten an den Seiten bleiben dort
+    let best = null, bd = Infinity;
+    for (let f of foci) { let q = dist(d.x, d.y * asp, f.x, f.y * asp); if (q < bd) { bd = q; best = f; } }
+    d.focus = best;
+  }
+}
+
 function bakeAll() {
   randomSeed(LAYOUT_SEED + 100);
-  for (let i = 0; i < STAMP_POOL; i++) stamps.push(bakeForm(HAIRS, 1, LIVE));
+  for (let i = 0; i < STAMP_POOL; i++) stamps.push(bakeForm(HAIRS, POOL_SIZE, LIVE));
   for (let d of dands) {
     if (d.big) { d.stamp = bakeForm(HAIRS_BIG, d.size, LIVE, OUTER); d.scale = 1; }
-    else { d.stamp = stamps[floor(random(stamps.length))]; d.scale = d.size; }
+    else { d.stamp = stamps[floor(random(stamps.length))]; d.scale = d.size / POOL_SIZE; }
     d.rot0 = random(TWO_PI);
   }
 }
@@ -337,6 +405,7 @@ function draw() {
   calls = 0;
   DT = min(millis() / 1000 - T, 0.1);
   T = millis() / 1000;
+  slowT += DT * lerp(1, CALM_SLOW, calm);
   readPerson();
   updateSpace();
   ctx.setTransform(PD, 0, 0, PD, 0, 0);
@@ -358,36 +427,74 @@ function draw() {
   for (let d of dands) {
     let near = 1 - d.dz;
     let zoom = 1 + ZOOM_NEAR * ease(person.near) * near;
-    let fx = d.x + 0.012 * wob(d.drift, T * 0.03), fy = d.y + 0.006 * wob(d.drift + 3, T * 0.03);
+    let hx = d.x, hy = d.y;
+    if (d.focus) {   // Stille: zum Fokus hin zusammenrücken (die Anordnung bleibt, nur enger)
+      let g = ease(calm) * (d.deep ? GATHER_DEEP : GATHER);
+      hx = lerp(d.x, d.focus.x + (d.x - d.focus.x) * 0.55, g);
+      hy = lerp(d.y, d.focus.y + (d.y - d.focus.y) * 0.55, g);
+    }
+    let fx = hx + 0.012 * wob(d.drift, slowT * 0.03), fy = hy + 0.006 * wob(d.drift + 3, slowT * 0.03);
     let bx = 0.5 + (fx - 0.5) * zoom - (person.x - 0.5) * PARALLAX * near;
     let by = 0.5 + (fy - 0.5) * zoom;
     let jit = (d.crowd ? 2 : 1) * wild * JITTER * width * near;
     let x = bx * width + jit * wob(d.seed, tt * 0.7);
     let y = by * height + jit * wob(d.seed + 50, tt * 0.7);
-    let breath = d.big ? 1 + calm * BREATH * sin(T * 0.4 + d.rs) : 1;
+    let breath = d.big ? 1 + calm * BREATH * sin(slowT * 0.4 + d.rs) : 1;
     d.drawScale = d.scale * lerp(DEPTH_SCALE[0], DEPTH_SCALE[1], d.dz) * (d.front ? 1 + calm * CALM_GROW : 1) * breath;
     // Void: wegschieben, dann langsam zurückgleiten (um den Void herum, nicht hindurch)
+    if (d.crowd) {
+      // die zusätzlichen werden nicht weggeschoben (sonst türmen sie sich am Schatten auf),
+      // sondern verschwinden einfach, wo der Schatten ist
+      // sie verteilen sich nur im freien Platz neben (und über) dem Schatten → die Seiten werden voll
+      let m = d.stamp.ext * d.drawScale * 0.3;
+      let v = (height - y) / (space.ry + m);
+      if (v < 1) {
+        let half = (space.rx + m) * Math.pow(1 - Math.pow(Math.max(0, v), VOID_SHAPE), 1 / VOID_SHAPE);
+        let L = Math.max(0, space.x - half), Rw = Math.max(0, width - (space.x + half));
+        let t = constrain(x / width, 0, 1);
+        // links oder rechts – im Verhältnis zum Platz, der dort frei ist
+        let split = L / Math.max(1, L + Rw);
+        x = t < split ? (t / max(split, 1e-3)) * L : space.x + half + ((t - split) / max(1 - split, 1e-3)) * Rw;
+      }
+      d.cx = x; d.cy = y;
+      d.inVoid = 1 - constrain((voidNorm(x, y, m) - 0.9) / 0.2, 0, 1);
+      d.rot = (d.rot ?? d.rot0) + DT * d.spin * lerp(ROT_SPEED, ROT_WILD, wild);
+      d.level = 1;
+      continue;
+    }
     let back = Math.exp(-VOID_RETURN * DT);
     d.dx *= back; d.dy *= back;
-    let p = pushOut(x + d.dx, y + d.dy, d.stamp.ext * d.drawScale * 0.6 + VOID_MARGIN * width);
+    let p = pushOut(x + d.dx, y + d.dy, d.stamp.ext * d.drawScale * (d.big ? 0.45 : 0.35) + VOID_MARGIN * width);
     let k = 1 - Math.exp(-VOID_PUSH * DT);
     d.dx += (p[0] - x - d.dx) * k; d.dy += (p[1] - y - d.dy) * k;
     d.cx = x + d.dx; d.cy = y + d.dy;
-    d.rot = (d.rot ?? d.rot0) + DT * d.spin * lerp(ROT_SPEED, ROT_WILD, wild);
+    d.rot = (d.rot ?? d.rot0) + DT * d.spin * lerp(ROT_SPEED, ROT_WILD, wild) * lerp(1, CALM_SLOW, calm);
     // Stille: die kleinen sinken nacheinander ins Dunkel, die grossen bleiben
     let silent = d.big ? SILENT_BIG : d.deep ? SILENT_DEEP : SILENT_SMALL;
     let order = ease(constrain(calm * 1.6 - d.fade * 0.6, 0, 1));
     d.level = lerp(1, silent, order);
   }
 
+  // die grossen machen einander Platz (z. B. wenn der Void sie zusammenschiebt)
+  const bigs = dands.filter(d => d.big);
+  for (let i = 0; i < bigs.length; i++) for (let j = i + 1; j < bigs.length; j++) {
+    let A = bigs[i], B = bigs[j];
+    let need = (A.stamp.ext * A.drawScale + B.stamp.ext * B.drawScale) * BIG_GAP;
+    let vx = B.cx - A.cx, vy = B.cy - A.cy, D = Math.hypot(vx, vy) || 1;
+    if (D < need) {
+      let push = (need - D) * 0.5 * (1 - Math.exp(-4 * DT)) / D;
+      A.dx -= vx * push; A.dy -= vy * push; B.dx += vx * push; B.dy += vy * push;
+    }
+  }
+
   for (let d of dands) {
     let vis = 1;
     if (d.crowd) {
-      vis = ease(constrain((wild - d.appear) / 0.4, 0, 1));
+      vis = ease(constrain((wild - d.appear) / 0.4, 0, 1)) * (1 - d.inVoid);
       if (vis < 0.01) continue;
     }
     let st = d.stamp, sc = d.drawScale;
-    let al = level * d.level * lerp(DEPTH_BRIGHT[0], DEPTH_BRIGHT[1], d.dz) * vis;
+    let al = level * d.level * lerp(DEPTH_BRIGHT[0], DEPTH_BRIGHT[1], Math.pow(d.dz, 0.8)) * vis;   // hinten deutlich dunkler
     if (al < 0.01) continue;
     let rot = d.rot + wild * SHAKE * wob(d.rs, tt * 0.5);
     let sph = SPHERE * sin(T * 0.07 + d.rs) * (1 + wild);
@@ -404,6 +511,8 @@ function draw() {
     }
   }
 
+  drawShadow();
+  drawMotes();
   updateSeeds();
   drawFireflies();
   ctx.setTransform(PD, 0, 0, PD, 0, 0);
@@ -431,7 +540,12 @@ function outerHairs(d, rot, sph, sc, al, m, tt) {
     let r = rot + (o.k === 'h' ? -sph : sph) + jig;
     let cr = Math.cos(r), sr = Math.sin(r), yy = y * d.flip;
     let px = d.cx + (x * cr - yy * sr) * sc, py = d.cy + (x * sr + yy * cr) * sc;
-    stroke1(ctx, PD, 0, 0, px, py, a * d.flip + r, len * sc, sp, fl, b * al, th);
+    let ang = a * d.flip + r, vis = len * sc * STROKE_END[sp];
+    if (voidNorm(px, py) < 1) continue;            // Ansatz im Schatten → weg
+    // reicht das Haar in den Schatten, biegt es sich um ihn herum
+    let ex = px + cos(ang) * vis, ey = py + sin(ang) * vis;
+    if (voidNorm(ex, ey) < 1.05) { let q = pushOut(ex, ey, width * 0.015); ang = Math.atan2(q[1] - py, q[0] - px); }
+    stroke1(ctx, PD, 0, 0, px, py, ang, len * sc, sp, fl, b * al, th);
   }
 }
 
@@ -469,9 +583,34 @@ function updateSeeds() {
     });
   }
   if (seedAcc > 1) seedAcc = 1;
+  // nah: Haare schwirren schnell und kreuz und quer durchs Bild (Überforderung)
+  swarmAcc += SWARM_RATE * wild * wild * DT;
+  while (swarmAcc >= 1 && seeds.filter(q => q.fast).length < SWARM_MAX) {
+    swarmAcc -= 1;
+    let a = random(TWO_PI);
+    seeds.push({
+      fast: true, x: random(width), y: random(height), a, ang: a,
+      vis: width * random(0.04, 0.09), sp: random(LONG_SPRITES), sp2: random(LONG_SPRITES),
+      fl: random([-1, 1]), bend: 0, px: width / 446 * random(1.4, 2.2),
+      life: random(1.5, 3.5), age: 0, seed: random(1000), b: random(0.4, 0.9), spin: 0,
+    });
+  }
+  if (swarmAcc > 1) swarmAcc = 1;
   const v = lerp(SEED_SPEED, SEED_SPEED * 25, wild) * width;
   for (let i = seeds.length - 1; i >= 0; i--) {
     let s = seeds[i];
+    if (s.fast) {   // schwirrendes Haar (nah): schnell, unruhig, kurz
+      s.age += DT;
+      if (s.age > s.life || wild < 0.05) { seeds.splice(i, 1); continue; }
+      s.a += wob(s.seed, T * 1.5) * 4 * DT;
+      let sp = SWARM_SPEED * width * (0.6 + 0.4 * wob(s.seed + 2, T));
+      s.x += cos(s.a) * sp * DT; s.y += sin(s.a) * sp * DT;
+      let p = pushOut(s.x, s.y, width * 0.01); s.x = p[0]; s.y = p[1];
+      let env = min(1, s.age / 0.3) * min(1, (s.life - s.age) / 0.6) * wild;
+      strokeVis(ctx, PD, 0, 0, s.x, s.y, s.a + PI, s.vis, s.sp, s.fl, env * s.b * BRIGHTNESS / 255 * 1.5, s.px);
+      if (s.x < -width * 0.2 || s.x > width * 1.2 || s.y < -height * 0.1 || s.y > height * 1.1) seeds.splice(i, 1);
+      continue;
+    }
     s.age += DT * (1 + wild * 6);   // nah verlöschen sie schnell
     if (s.age > s.life) { seeds.splice(i, 1); continue; }
     // Richtung: nach aussen, langsam nach oben drehend, sanft schwankend
@@ -499,6 +638,34 @@ function updateSeeds() {
 }
 
 // ---------- Glühpunkte ----------
+// ---------- Ruhe im eigenen Schatten ----------
+// Weit weg treiben ein paar einzelne Haare ganz langsam durch den Schatten – er wird vom
+// leeren Loch zum ruhigen Raum. Nah bleibt er leer.
+function makeMotes() {
+  for (let i = 0; i < CALM_MOTES; i++) motes.push({
+    u: random(-0.6, 0.6), v: random(0.1, 0.9), seed: random(1000), ang: random(TWO_PI),
+    vis: width * random(0.03, 0.05), sp: random(LONG_SPRITES), fl: random([-1, 1]), b: random(0.5, 0.9),
+  });
+}
+function drawMotes() {
+  if (!VOID || calm < 0.05) return;
+  for (let m of motes) {
+    // in Schatten-Koordinaten (u: links/rechts, v: unten → oben), steigen gaaanz langsam
+    m.v += DT * 0.012; if (m.v > 0.95) { m.v = 0.05; m.u = random(-0.6, 0.6); }
+    m.u += wob(m.seed, slowT * 0.05) * DT * 0.01;
+    m.ang += wob(m.seed + 3, slowT * 0.1) * DT * 0.15;
+    let x = space.x + m.u * space.rx, y = height - m.v * space.ry;
+    let edge = constrain((1 - voidNorm(x, y)) / 0.2, 0, 1);   // am Rand ausblenden
+    let al = calm * edge * m.b * BRIGHTNESS / 255;
+    strokeVis(ctx, PD, 0, 0, x, y, m.ang, m.vis, m.sp, m.fl, al, width / 446 * 1.8);
+    let g = width * 0.008;
+    ctx.setTransform(PD, 0, 0, PD, 0, 0);
+    ctx.globalAlpha = Math.min(1, al * 0.6);
+    ctx.drawImage(glow, x - g, y - g, g * 2, g * 2);
+    calls++;
+  }
+}
+
 function makeFireflies() {
   const [c, g] = newCanvas(32, 32);
   g.globalCompositeOperation = 'source-over';
@@ -552,22 +719,54 @@ let voidX = 0.5;
 function updateSpace() {
   voidX = lerp(voidX, person.x, VOID_SMOOTH);
   let n = ease(person.near);
-  let breath = 1 + (noise(7.7, T * 0.1) - 0.5) * 0.15;
+  let breath = 1 + (noise(7.7, T * 0.1) - 0.5) * 0.05;
   space.x = voidX * width;
   space.rx = max(1, width * lerp(VOID_WIDTH_FAR, VOID_WIDTH_NEAR, n) / 2 * breath);
   space.ry = max(1, height * lerp(VOID_HEIGHT_FAR, VOID_HEIGHT_NEAR, n) * breath);
 }
-// Liegt der Punkt (mit Abstand rad) im Void, wird er an den Rand geschoben – unten eher
-// zur Seite, weiter oben über den Void hinweg. Gibt die neue Position [x, y] zurück.
+// Abstand zum Schatten-Rand: < 1 = drin, 1 = am Rand, > 1 = draussen
+function voidNorm(x, y, rad = 0) {
+  if (!VOID) return 9;
+  let u = Math.abs(x - space.x) / (space.rx + rad), v = Math.max(0, (height - y) / (space.ry + rad));
+  return Math.pow(Math.pow(u, VOID_SHAPE) + Math.pow(v, VOID_SHAPE), 1 / VOID_SHAPE);
+}
+// Liegt der Punkt (mit Abstand rad) im Schatten, wird er an den Rand geschoben – unten eher
+// zur Seite, weiter oben über den Schatten hinweg. Gibt die neue Position [x, y] zurück.
 function pushOut(x, y, rad) {
   if (!VOID) return [x, y];
-  const RX = space.rx + rad, RY = space.ry + rad;
-  let u = (x - space.x) / RX, v = (height - y) / RY;
-  if (v < 0) v = 0;
-  let r = Math.hypot(u, v);
+  let r = voidNorm(x, y, rad);
   if (r >= 1) return [x, y];
+  const RX = space.rx + rad, RY = space.ry + rad;
+  let u = (x - space.x) / RX, v = Math.max(0, (height - y) / RY);
   if (r < 1e-4) { u = 0; v = 1; r = 1; }
   return [space.x + u / r * RX, height - v / r * RY];
+}
+
+// Der Schatten selbst: eine dunkle Form mit weichem Rand, einmal vorgezeichnet.
+// Sie liegt über den Formen und schneidet alle Haare ab, die hineinragen.
+let shadowImg = null;
+function makeShadow() {
+  const W = 160, H = 200;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), img = g.createImageData(W, H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    let u = Math.abs((i + 0.5) / W * 2 - 1), v = 1 - (j + 0.5) / H;
+    let r = Math.pow(Math.pow(u, VOID_SHAPE) + Math.pow(v, VOID_SHAPE), 1 / VOID_SHAPE);
+    let a = 1 - constrain((r - (1 - VOID_SOFT)) / VOID_SOFT, 0, 1);
+    img.data[(j * W + i) * 4 + 3] = 255 * a * a * (3 - 2 * a);
+  }
+  g.putImageData(img, 0, 0);
+  shadowImg = c;
+}
+function drawShadow() {
+  if (!VOID || VOID_DARK <= 0) return;
+  if (!shadowImg) makeShadow();
+  ctx.setTransform(PD, 0, 0, PD, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = VOID_DARK;
+  ctx.drawImage(shadowImg, space.x - space.rx, height - space.ry, space.rx * 2, space.ry + 2);
+  calls++;
+  ctx.globalCompositeOperation = 'lighter';
 }
 
 // ---------- Person ----------
@@ -591,7 +790,7 @@ function drawHud() {
   const lines = [
     `${fpsSmooth.toFixed(0)} fps   ${calls} drawImage   ${jsMs.toFixed(1)} ms Code/Frame   (p = Auflösung)`,
     `Canvas ${width}×${height}  pixelDensity ${PD}  (Bildschirm ${displayDensity()})  ${browserName()}`,
-    `nah ${person.near.toFixed(2)}  unruhe ${wild.toFixed(2)}  stille ${calm.toFixed(2)}  gelöst ${seeds.length}  still ${(stillFor / 1000).toFixed(0)} s`,
+    `nah ${person.near.toFixed(2)}  unruhe ${wild.toFixed(2)}  stille ${calm.toFixed(2)}  Haare frei ${seeds.length}  Schatten ${(space.ry / height * SCREEN_H_M + SCREEN_BOTTOM_M).toFixed(2)} m  still ${(stillFor / 1000).toFixed(0)} s`,
   ];
   const fs = max(11, width / 70), top = 40;
   ctx.font = `${fs}px monospace`;
@@ -600,7 +799,13 @@ function drawHud() {
   ctx.fillStyle = '#ff5050';
   lines.forEach((l, i) => ctx.fillText(l, 8, top + fs * 1.3 * (i + 1)));
   ctx.strokeStyle = 'rgba(255,0,0,0.5)';
-  ctx.beginPath(); ctx.ellipse(space.x, height, space.rx, space.ry, 0, PI, TWO_PI); ctx.stroke();
+  ctx.beginPath();
+  for (let i = 0; i <= 60; i++) {   // Umriss vom Schatten
+    let t = i / 60 * PI, c = cos(t), s2 = sin(t);
+    let x = space.x + Math.sign(c) * pow(abs(c), 2 / VOID_SHAPE) * space.rx, y = height - pow(s2, 2 / VOID_SHAPE) * space.ry;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.stroke();
 }
 
 function keyPressed() {
