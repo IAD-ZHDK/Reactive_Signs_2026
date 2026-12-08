@@ -1,3 +1,5 @@
+
+
 // Reactive Signs 2026 — write your poster here.
 // Gil Kaufmann, Natalie Rachoi, Sarah Müller
 // Available from the poster library:
@@ -7,579 +9,606 @@
 //
 // =============================================================
 //  Reactive Signs – «I contain multitudes»
-//  Prototyp «Wachsen – nur eure Striche»
-//  Läuft mit der Poster-Library (createPosterCanvas, poster.*) und p5.js 2.0
+//  Prototyp «From Swarm to Silence» – Version 2
+//  p5.js 2.0 + Poster-Library
 //
-//  Alles besteht nur aus euren gezeichneten Strichen (strokes.png), keine Code-Linien.
-//  Wachsen heisst hier: an das Ende eines Strichs setzt sich ein weiterer Strich an,
-//  manchmal gabelt es sich – wie wenn man von Hand weiterzeichnet.
+//  When a screen gets too loud, we instinctively step back …
 //
-//  weit weg      → drei kleine Dandelions
-//  näher kommen  → die Striche werden länger, neue Striche setzen an
-//  ganz nah      → Strich für Strich wachsen sie zueinander und verbinden sich
-//  links/rechts  → alles wird leicht auf die Seite der Person gezogen
-//  rechts        → drei Dandelions
-//  links         → neue Dandelions entstehen, bis zu neun – ganz links kommen
-//                  noch kleine, dunkle Dandelions weit hinten dazu
+//  nah dran     → SWARM: dicht, hell, nervös. Alles zittert, zusätzliche Formen drängen
+//                 sich dazu, Glühpunkte schiessen herum. Nichts wächst.
+//  zurückgehen  → SILENCE: die meisten Formen sinken ins Dunkel, die grossen beruhigen
+//                 sich und atmen langsam. Einzelne Striche lösen sich (Loslassen) und
+//                 treiben ganz langsam davon. Es wird leer und still.
+//  Void         → der eigene Raum: folgt der Person, schiebt alles sanft weg.
 //
-//  NEU: Ausweichen – die Person hat einen unsichtbaren Raum am unteren Rand (folgt x, wächst mit der Nähe).
-//       Dandelions und Arme weichen ihm aus, wachsen von ihm weg und werden zur Seite und nach oben gedrückt.
-//       und Glühwürmchen, die ganz langsam herumschweben.
+//  Alles ist aus euren gescannten Strichen (strokes.png) gebaut. Die Formen werden beim
+//  Start einmal vorgezeichnet (schnell), pro Frame werden nur fertige Bilder bewegt.
 //
-//  Tasten:  d → Debug-Ansicht (mit fps)   s → Bild speichern
-//  strokes.png muss im gleichen Ordner liegen (für BLACK_BG = false: strokes_schwarz.png).
+//  Tasten: d → Messwerte   p → Auflösung (1 / 0.75 / 0.5)   s → Bild speichern
 // =============================================================
 
-// ---------- Einstellungen zum Herumspielen ----------
-const DANDELIONS = [           // Position (Anteil von Breite / Höhe)
-  { x: 0.20, y: 0.14 },
-  { x: 0.80, y: 0.40 },
-  { x: 0.32, y: 0.76 },
-];
-// Ruhezustand wie im ersten Prototyp: dichter, leuchtender Kern, aussen einzelne graue Striche
-const STRANDS = 125;           // Striche pro Dandelion (mehr = dichter, aber langsamer)
-const STRANDS_SPLIT = 80;      // Striche pro abgespaltenem Dandelion
-const DANDELION_SIZE = 0.72;   // Grösse eines Dandelions (1 = so gross wie im ersten Prototyp)
-const STROKE_SIZE = 0.36;      // Länge eines langen Strichs (Anteil der Breite, wie im ersten Prototyp)
-const CORE_SIZE = 0.13;        // Grösse vom dichten Kern
-const GROW_LEN = 0.75;         // wie viel länger die Striche beim Näherkommen werden
-const CHAIN_SHARE = 0.45;      // Anteil der Striche, an die beim Wachsen weitere Striche ansetzen
-const MAX_SEGS = 4;            // wie viele Striche ein Strahl beim Wachsen höchstens aneinanderreiht
-const FORK = 0.3;              // wie oft sich ein Strahl gabelt (0 = nie, 1 = an jeder Stelle)
-const BEND = 0.35;             // wie stark jeder angesetzte Strich die Richtung ändert
+// ---------- Formen ----------
+const COUNT = 34;               // kleine Formen
+const BIG = 4;                  // grosse
+const BIG_SIZE = [1.5, 2.2];    // Grösse der grossen
+const SIZE_RANGE = [0.55, 1.15];// Grösse der kleinen
+const LAYOUT_SEED = 3;          // andere Zahl = andere Verteilung
+const HAIRS = 160;              // Striche pro kleiner Form (kostet nur beim Start)
+const HAIRS_BIG = 700;         // Striche pro grosser Form
+const LONG_SHARE = 0.14;        // Anteil langer, geschwungener Haare (der Rest bildet den dichten Kern)
+const CURL = 0.15;              // wie stark sich die langen Haare biegen (pro Strich)
+const HAIR_W = 3.0;             // Dicke der langen Haare am Ansatz (Pixel bei eurem Canvas); zur Spitze hin dünner
+const CORE_PX = 3.2;            // Dicke der Kern-Striche (Pixel)
+const CORE_SWIRL = 1.0;         // wie verwirbelt der Kern ist (0 = streng strahlenförmig)
+const HAIR_PX = 1.2;            // nie dünner als so viele Pixel (sonst zerfällt die Bleistift-Textur in Punkte)
+const CORE_POW = 0.9;           // Verteilung im Kern (1 = gleichmässig, grösser = dichter zur Mitte)
+const STAMP_POOL = 12;          // so viele verschiedene kleine Formen (dann gedreht/gespiegelt wiederverwendet)
+const DANDELION_SIZE = 0.45;
+const STROKE_SIZE = 0.36;
+const CORE_SIZE = 0.1;           // Grösse vom leuchtenden Kern
+const MAX_STAMP = 700;          // max. Bildgrösse einer vorgezeichneten Form (Pixel)
+const OUTER = 0.8;              // grosse: Haare, die weiter hinausreichen, werden einzeln gezeichnet (Kugel-Drehung, Zittern)
+const MAX_OUTER = 24;           // … höchstens so viele pro grosser Form
 
-const GROW_START = 0.0;        // ab wie nah das Wachsen anfängt (0 = ganz weit weg, 1 = ganz nah)
-const GROW_FULL = 0.5;         // ab wie nah sie ganz ausgewachsen sind
-const CONNECT_FROM = 0.35;     // ab wie nah die Dandelions sich verbinden
-const CONNECT_FULL = 0.85;     // ab wie nah die Verbindungen ganz da sind
-const NEIGHBOURS = 2;          // mit wie vielen Nachbarn sich jedes Dandelion verbindet
-const REACH_WIDTH = 0.8;       // wie breit der «Arm» ist, der zum Nachbarn wächst (Winkel)
+// ---------- Nah: Swarm ----------
+const CALM_UNTIL = 0.3;         // bis hier ruhig (0 = weit weg, 1 = nah)
+const WILD_FROM = 0.8;          // ab hier ganz unruhig
+const JITTER = 0.004;           // Zittern der ganzen Form (Anteil der Breite)
+const SHAKE = 0.05;             // Hin-und-her-Drehen
+const DANCE_SPEED = 5.5;        // Tempo vom Zittern (klein = weich, gross = nervös)
+const VARIANT = 0.12;           // Unterschied der zwei Varianten jeder Form → Haare «zucken»
+const LIVE = 4;                 // einzeln zuckende Striche pro Form (nah)
+const DANCE = 0.3, TWITCH = 0.55;
+const CROWD = 45;               // zusätzliche kleine, zittrige Formen, die nah dazukommen
+const CROWD_SIZE = [0.4, 1.0];
+const WILD_LEVEL = 1.0;         // Helligkeit nah
+const BASE_LEVEL = 0.75;        // Helligkeit mittel
 
-const SPLIT_PARTS = 3;         // in wie viele Teile sich ein Dandelion teilt (3 → bis zu 9 Dandelions)
-const SPLIT_FROM = 0.65;       // Position (x), ab der das Teilen beginnt (1 = ganz rechts, 0 = ganz links)
-const SPLIT_FULL = 0.2;        // Position (x), bei der alle ganz geteilt sind
-const SPLIT_TRAVEL = false;    // false = die neuen entstehen direkt an ihrem Platz
-                               // true  = sie wachsen aus den drei heraus und wandern an ihren Platz
-const SPLIT_SEED = 6;          // andere Zahl = andere Verteilung der Teile (ausprobieren!)
-const SIZE_RANGE = [0.5, 0.85]; // die Teile sind unterschiedlich gross
-const GROW_VARIETY = 0.35;     // wie unterschiedlich schnell sie wachsen (0 = alle gleich)
-const LUMPY = 0.8;             // wie unregelmässig die Form ist (0 = rund, 1 = sehr ungleich)
+// ---------- Weit: Silence ----------
+const SILENCE_START = 0.5;      // ab hier (beim Zurückgehen) wird es still
+const SILENCE_FULL = 0.12;      // hier ist es ganz still
+const SILENT_BIG = 0.8;         // Helligkeit der grossen in der Stille
+const SILENT_SMALL = 0.18;      // … der kleinen (sinken ins Dunkel)
+const SILENT_DEEP = 0.05;       // … der ganz hinteren
+const BREATH = 0.025;           // die grossen atmen in der Stille ganz leicht (Grösse ±)
+const CALM_GROW = 0.06;         // in der Stille etwas grösser
 
-// ---- NEU: Hintergrund-Objekte (weit hinten, klein, dunkler als alles andere) ----
-const BACK_PARTS = 2;          // zusätzliche hintere Dandelions pro Haupt-Dandelion (3 × 2 = +6); 0 = aus
-const STRANDS_BACK = 55;       // Striche pro hinterem Dandelion
-const SIZE_BACK = [0.22, 0.4]; // Grösse (klein = weit weg)
-const BACK_DIM = 0.22;         // Helligkeit (kleiner = dunkler; alle anderen Striche sind heller)
-const BACK_FROM = 0.55;        // ab welchem «Teilungsgrad» sie auftauchen (1 = erst ganz am Maximum)
+// ---------- Loslassen ----------
+const SEEDS = 90;               // so viele gelöste Striche gleichzeitig (max)
+const SEED_RATE = 5;            // pro Sekunde lösen sich so viele (in voller Stille)
+const SEED_SPEED = 0.012;       // Tempo (Anteil der Breite pro Sekunde) – gaaanz langsam
+const SEED_RISE = 0.6;          // wie stark sie nach oben treiben (0 = nur nach aussen)
+const SEED_LIFE = [12, 22];     // so viele Sekunden treiben sie, bevor sie verblassen
+const SEED_GLOW = 0.4;          // kleines Leuchten am Kopf (0 = aus)
 
-// ---- NEU: Ausweichen (ersetzt den Schatten) ----
-// Die Person hat einen unsichtbaren «Raum» (eine Kuppe am unteren Rand). Alles weicht ihm aus.
-const AVOID = true;            // false = kein Ausweichen
-const AVOID_FAR = 0.12;        // Breite des Raums (Anteil der Screen-Breite), wenn man weit weg ist
-const AVOID_NEAR = 0.34;       // Breite, wenn man ganz nah ist
-const AVOID_TALL = 2.2;        // Höhe vom unteren Rand (in Breiten) – kleiner = flacher
-const AVOID_HOLE = 0.9;        // wie leer der Raum bleibt (1 = ganz leer, 0 = kein Ausweichen)
-const AVOID_REACH = 1.9;       // wie weit um den Raum herum alles zur Seite gedrückt wird (grösser = weicher, weiter)
-const AVOID_CENTERS = 1;       // wie stark ganze Dandelions wegwandern (0 = nur die Striche weichen, 1 = auch die Mitten)
-const AVOID_TURN = 0.45;       // wie stark die Arme beim Wachsen von der Person wegbiegen
+// ---------- Void ----------
+const VOID = true;
+const VOID_HEIGHT_NEAR = 0.55, VOID_HEIGHT_FAR = 0.5;
+const VOID_WIDTH_NEAR = 0.26, VOID_WIDTH_FAR = 0.2;
+const VOID_MARGIN = 0.02;
+const VOID_PUSH = 12;           // wie direkt der Void wegschiebt
+const VOID_RETURN = 0.35;       // wie schnell alles zurückgleitet
+const VOID_SMOOTH = 0.05;
 
-// ---- NEU: Glühwürmchen ----
-const FIREFLIES = 40;          // Anzahl (0 = aus)
-const FF_SPEED = 0.012;        // Tempo (Anteil der Breite pro Sekunde) – klein = sehr langsam
-const FF_SIZE = 2.4;           // Grösse in Pixeln (bei 1000 px Breite)
-const FF_BRIGHT = 0.8;         // Helligkeit
-const FF_BLINK = [0.25, 0.7];  // Tempo des Aufleuchtens (min, max) – klein = langsames Atmen
+// ---------- Glühpunkte ----------
+const FIREFLIES = 60;
+const FF_SPEED = 0.006, FF_SPEED_NEAR = 0.22;
+const FF_TRAIL = 1;
+const FF_SIZE = 2.4, FF_BRIGHT = 0.8;
+const FF_BLINK = [0.25, 0.7];
+const FF_SILENT = 0.5;          // Helligkeit in der Stille
 
-// ---- Tiefe (3D) ----
-const DEPTH = true;            // true = die Striche zeigen auch nach vorne/hinten, das Dandelion dreht sich wie eine Kugel
-const ROT_SPEED = 0.12;        // wie schnell sie sich von selbst drehen (0 = gar nicht)
-const ROT_PERSON = 1.6;        // wie stark sie sich drehen, wenn man nach links/rechts geht
-const TILT = 0.35;             // wie stark sie nach vorne/hinten kippen
-const PERSPECTIVE = 0.3;       // vordere Striche grösser, hintere kleiner
-const DEPTH_DIM = 0.3;         // Helligkeit ganz hinten (1 = gleich hell wie vorne)
+// ---------- Raum (3D) ----------
+const ROT_SPEED = 0.02, ROT_WILD = 0.25;
+const SPHERE = 0.12;            // grosse: vordere/hintere äussere Haare drehen gegeneinander (Kugel)
+const PERSPECTIVE = 0.3;
+const DEPTH_DIM = 0.3;
+const DEEP_COUNT = 24;
+const DEPTH_SCALE = [1.15, 0.4];
+const DEPTH_BRIGHT = [1.0, 0.28];
+const PARALLAX = 0.12;
+const ZOOM_NEAR = 0.12;
 
-const BLACK_BG = true;         // true = weiss auf Schwarz, false = schwarz auf Weiss
-const BRIGHTNESS = 190;        // Deckkraft eines Strichs (0–255) – Überlagerungen addieren sich zu Weiss
-const ATLAS_SCALE = 0.5;       // Striche-Bild verkleinern (schneller); 1 = volle Auflösung
+// ---------- Technik ----------
+const BRIGHTNESS = 150;         // Deckkraft eines Strichs (0–255) – Überlagerungen addieren sich zu Weiss
+const SMOOTHING = 0.03;
+const MIRROR_X = true;          // bei euch ist links/rechts vertauscht
+const PIXEL_DENSITY = 1;
+const SHOW_HUD = true;
+
 const ATLAS_COLS = 4, CELL_W = 256, CELL_H = 48, STROKE_COUNT = 73;
-const STROKE_END = [1.0,0.91,0.97,0.85,0.75,0.7,0.69,0.67,0.6,0.59,0.59,0.52,0.5,0.48,0.48,0.48,0.46,0.45,0.41,0.4,0.38,0.38,0.34,0.35,0.34,0.33,0.33,0.33,0.33,0.33,0.33,0.3,0.29,0.29,0.3,0.29,0.29,0.29,0.28,0.28,0.27,0.26,0.26,0.24,0.24,0.24,0.23,0.23,0.22,0.22,0.22,0.21,0.22,0.21,0.21,0.2,0.2,0.2,0.2,0.2,0.19,0.19,0.2,0.19,0.2,0.18,0.18,0.18,0.18,0.18,0.18,0.18,0.18]; // wo jeder Strich im Bild aufhört
-
-const PULL = 0.12;             // wie stark alles auf die Seite der Person gezogen wird
-
-const SMOOTHING = 0.03;        // wie träge alles der Person folgt (kleiner = ruhiger)
-const IDLE_RESET = false;      // true = nach IDLE_DELAY ohne Bewegung zurück in den Ruhezustand
-const IDLE_DELAY = 8000;       // ms ohne Bewegung (nur wenn IDLE_RESET = true)
-const MIRROR_X = false;        // true, falls links/rechts von der Kamera vertauscht ist
-const PIXEL_DENSITY = 1;       // 1 = schneller (Retina-MacBook)
+const STROKE_END = [1.0,0.91,0.97,0.85,0.75,0.7,0.69,0.67,0.6,0.59,0.59,0.52,0.5,0.48,0.48,0.48,0.46,0.45,0.41,0.4,0.38,0.38,0.34,0.35,0.34,0.33,0.33,0.33,0.33,0.33,0.33,0.3,0.29,0.29,0.3,0.29,0.29,0.29,0.28,0.28,0.27,0.26,0.26,0.24,0.24,0.24,0.23,0.23,0.22,0.22,0.22,0.21,0.22,0.21,0.21,0.2,0.2,0.2,0.2,0.2,0.19,0.19,0.2,0.19,0.2,0.18,0.18,0.18,0.18,0.18,0.18,0.18,0.18];
+const STROKE_Y = [[7,40],[0,48],[10,38],[13,34],[14,33],[8,40],[6,42],[12,36],[4,43],[15,32],[5,42],[2,46],[15,33],[6,42],[8,40],[13,34],[13,35],[16,32],[7,41],[14,33],[13,34],[16,32],[14,34],[15,33],[13,35],[17,30],[19,29],[16,32],[16,32],[16,31],[14,33],[16,31],[16,31],[17,30],[15,32],[16,31],[17,31],[16,31],[18,29],[16,32],[15,32],[18,30],[18,30],[17,31],[18,30],[16,32],[13,34],[15,33],[17,30],[17,31],[17,30],[16,31],[15,33],[13,34],[16,32],[17,31],[18,30],[16,31],[15,32],[15,33],[18,30],[18,30],[16,31],[15,32],[18,29],[17,30],[18,29],[17,31],[17,31],[17,30],[19,29],[19,29],[16,32]];
+// lange Striche für die Haare (ohne Kreuzungen)
+const LONG_SPRITES = [0, 3, 4, 7, 9, 12, 15, 16, 17, 19, 20, 21, 23, 24, 25, 27, 28, 29, 30, 31, 33, 35];
+// ruhige, eher gerade Striche (für Haare); die mit Kreuzungen/Knicken nur selten
+const CALM_SPRITES = [0, 3, 4, 5, 9, 12, 13, 17, 19, 21, 22, 23, 25, 26, 27, 29, 31, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 47, 49, 50, 51, 54, 55, 56, 57, 58, 59, 60, 61, 62, 66, 69, 70, 71, 72];
 
 // ---------- intern ----------
-let plants = [];
-let person = { x: 0.5, near: 0, presence: 0, split: 0 };
-let lastMove = 0;
-let stillFor = 0;          // wie lange jemand schon still steht (ms)
-let prevX = 0, prevY = 0;
-let showDebug = false;
-let T = 0;
-let pullX = 0;
-let atlas = null;
-let drawCount = 0;
-let flies = [];
-let glow = null;
+let atlasSrc = null, glow = null;
+let dands = [], flies = [], stamps = [], seeds = [];
+let person = { x: 0.5, near: 0.5 };
+let wild = 0, calm = 0;
+let lastMove = 0, stillFor = 0, prevX = 0, prevY = 0;
+let showHud = SHOW_HUD;
+let T = 0, DT = 0, seedAcc = 0;
+let calls = 0, jsMs = 0, fpsSmooth = 60, bakeMs = 0;
+let ctx, PD;
 
 async function setup() {
   createPosterCanvas();
   pixelDensity(PIXEL_DENSITY);
-  prevX = poster.position.x;
-  prevY = poster.position.y;
-  atlas = await loadImage(BLACK_BG ? 'strokes.png' : 'strokes_schwarz.png');
-  shrinkAtlas();
+  ctx = drawingContext;
+  PD = pixelDensity();
+  prevX = poster.position.x; prevY = poster.position.y;
+  const img = await loadImage('strokes.png');
+  atlasSrc = img.canvas || img.elt || img;
+  let t0 = performance.now();
   makeFireflies();
-
-  for (let d of DANDELIONS) {
-    // Teil 0 bleibt an Ort, die anderen kommen in layoutParts() dazu
-    let parts = [{ dx: 0, dy: 0, size: 1, delay: random(GROW_VARIETY * 0.4), lump: random(1000),
-      spin: random([-1, 1]) * random(0.6, 1.3), rs: random(1000) }];
-    let p = { home: d, strands: [], g: 0, parts, speed: random(0.025, 0.055) };
-    for (let k = 0; k < SPLIT_PARTS + BACK_PARTS; k++) {
-      let count = k === 0 ? STRANDS : k < SPLIT_PARTS ? STRANDS_SPLIT : STRANDS_BACK;
-      for (let i = 0; i < count; i++) {
-        let segs = [];
-        for (let j = 0; j < 12; j++) segs.push({
-          sprite: floor(random(STROKE_COUNT)),
-          flip: random() < 0.5 ? 1 : -1,
-          bend: random(-1, 1) * BEND,
-          fork: j > 0 && random() < FORK ? random([-1, 1]) * random(0.4, 0.9) : 0,
-        });
-        p.strands.push({
-          part: k,
-          ang: random(TWO_PI),
-          z: random(-1, 1),                  // Richtung nach vorne/hinten (für die Tiefe)
-          f: pow(random(), 2.2),                        // meist nah am Zentrum → dichter Kern
-          scale: random(0.3, 0.6),                      // aussen längere Striche (siehe unten)
-          max: random() < CHAIN_SHARE ? 1 + random(MAX_SEGS - 1) : 1,  // wie viele Striche er beim Wachsen bekommt
-          delay: pow(random(), 1.5) * 0.6,
-          reach: random(0.45, 0.8),
-          reacher: random() < 0.7,
-          sway: random(1000),
-          segs,
-          sN: 1, sA: 0, sW: 0, sD: 0,
-        });
-      }
-    }
-    plants.push(p);
-  }
-
-  layoutParts();
-  buildEdges();
-}
-
-// Verteilt die abgespaltenen Teile locker übers Plakat
-// (es gibt dichtere und leerere Stellen, wirkt weniger «angerichtet»).
-// Danach geht jeder Platz an das nächstgelegene Dandelion (das wandert dann dorthin).
-// Zuerst die normalen Teile, danach die kleinen, dunklen im Hintergrund.
-function layoutParts() {
-  randomSeed(SPLIT_SEED);
-  let asp = height / width;
-  let taken = DANDELIONS.map(d => ({ x: d.x, y: d.y }));
-
-  // n Plätze suchen: ein paar zufällige Kandidaten, davon der mit am meisten Platz
-  // (nicht ganz zufällig, sonst Klumpen – nicht ganz gleichmässig, sonst «angerichtet»)
-  let pick = (n) => {
-    let spots = [];
-    for (let i = 0; i < n; i++) {
-      let best = null, bestD = -1;
-      for (let k = 0; k < 6; k++) {
-        let c = { x: random(0.1, 0.9), y: random(0.05, 0.95) };
-        let dmin = Infinity;
-        for (let t of taken) dmin = min(dmin, dist(c.x, c.y * asp, t.x, t.y * asp));
-        if (dmin > bestD) { bestD = dmin; best = c; }
-      }
-      taken.push(best);
-      spots.push(best);
-    }
-    return spots;
-  };
-  // Plätze verteilen: immer das kürzeste noch freie Paar Dandelion–Platz zuerst
-  let assign = (spots, cap, make) => {
-    let pairs = [];
-    spots.forEach((sp, si) => plants.forEach((p, pi) =>
-      pairs.push({ si, pi, d: dist(sp.x, sp.y * asp, p.home.x, p.home.y * asp) })));
-    pairs.sort((a, b) => a.d - b.d);
-    let used = new Set();
-    for (let pr of pairs) {
-      let p = plants[pr.pi];
-      if (used.has(pr.si) || p.parts.length >= cap) continue;
-      used.add(pr.si);
-      let sp = spots[pr.si];
-      p.parts.push(make(p, sp));
-    }
-  };
-
-  assign(pick(DANDELIONS.length * (SPLIT_PARTS - 1)), SPLIT_PARTS, (p, sp) => ({
-    dx: sp.x - p.home.x, dy: sp.y - p.home.y,
-    size: random(SIZE_RANGE[0], SIZE_RANGE[1]), delay: random(GROW_VARIETY), lump: random(1000),
-    spin: random([-1, 1]) * random(0.6, 1.3), rs: random(1000) }));
-
-  // weit hinten: klein und dunkel, tauchen erst auf, wenn fast alles geteilt ist
-  assign(pick(DANDELIONS.length * BACK_PARTS), SPLIT_PARTS + BACK_PARTS, (p, sp) => ({
-    dx: sp.x - p.home.x, dy: sp.y - p.home.y, far: true, farIdx: p.parts.length - SPLIT_PARTS,
-    size: random(SIZE_BACK[0], SIZE_BACK[1]), delay: random(GROW_VARIETY), lump: random(1000),
-    spin: random([-1, 1]) * random(0.4, 0.9), rs: random(1000) }));
-
+  layout();
+  bakeAll();
+  bakeMs = performance.now() - t0;
   randomSeed(millis() + 1);
 }
 
-// Verbindungen: jedes Dandelion (auch jedes abgespaltene Teil) verbindet sich mit
-// seinen nächsten Nachbarn. Die drei Haupt-Dandelions sind immer untereinander verbunden.
-// (Die weit hinteren Dandelions verbinden sich nicht.)
-let edges = [];
-function buildEdges() {
-  let asp = height / width;
-  let nodes = [];
-  plants.forEach((p, pi) => p.parts.forEach((q, k) => {
-    if (!q.far) nodes.push({ pi, k, x: p.home.x + q.dx, y: p.home.y + q.dy });
-  }));
-  let key = new Set();
-  let add = (i, j) => {
-    let a = nodes[i], b = nodes[j];
-    let id = min(i, j) + '-' + max(i, j);
-    if (i === j || key.has(id)) return;
-    key.add(id);
-    let e = { a, b, delay: random(0.45) };
-    edges.push(e);
-  };
-  nodes.forEach((a, i) => {
-    let order = nodes.map((b, j) => ({ j, d: dist(a.x, a.y * asp, b.x, b.y * asp) }))
-      .filter(o => o.j !== i).sort((u, v) => u.d - v.d);
-    for (let n = 0; n < NEIGHBOURS; n++) add(i, order[n].j);
-  });
-  // die drei Haupt-Dandelions immer verbinden
-  let mains = nodes.map((n, i) => n.k === 0 ? i : -1).filter(i => i >= 0);
-  for (let i = 0; i < mains.length; i++)
-    for (let j = i + 1; j < mains.length; j++) add(mains[i], mains[j]);
-}
-
-// Verbindungsfaden von einem Dandelion zum anderen
-function nodePos(n) {
-  let p = plants[n.pi], q = p.parts[n.k], o = p.off[n.k];
-  let m = SPLIT_TRAVEL ? o : 1;
-  let X = (p.home.x + q.dx * m) * width, Y = (p.home.y + q.dy * m) * height;
-  if (AVOID) { pushCenter(X, Y); X = pv.x; Y = pv.y; }
-  return { x: X / width, y: Y / height };
-}
-
+// ---------- Hilfen ----------
 function ease(x) { return x * x * (3 - 2 * x); }
-function wrapA(a) { return ((a + PI) % TWO_PI + TWO_PI) % TWO_PI - PI; }
+function wob(seed, t) { return (noise(seed, t) - 0.5) * 2; }
+function hairSprite() { return random() < 0.85 ? random(CALM_SPRITES) : floor(random(STROKE_COUNT)); }
 
+// Zeichnet einen eurer Striche von (x,y) in Richtung a. thick = Dicke (1 = wie im Scan).
+function stroke1(g, k, ox, oy, x, y, a, len, sprite, flip, alpha, thick = 1) {
+  if (len < 1 || alpha <= 0.003) return;
+  g.globalAlpha = Math.min(1, alpha);
+  const c = Math.cos(a) * k, s = Math.sin(a) * k;
+  g.setTransform(c, s, -s * flip, c * flip, ox + x * k, oy + y * k);
+  const e = STROKE_END[sprite], y0 = STROKE_Y[sprite][0], y1 = STROKE_Y[sprite][1];
+  // Dicke: nie dünner als HAIR_PX Pixel (sonst zerfällt die Bleistift-Textur in Punkte)
+  const h = Math.max(len * CELL_H / CELL_W * thick, HAIR_PX * CELL_H / (y1 - y0));
+  g.drawImage(atlasSrc, (sprite % ATLAS_COLS) * CELL_W, Math.floor(sprite / ATLAS_COLS) * CELL_H + y0, CELL_W * e, y1 - y0,
+    0, -h / 2 + h * y0 / CELL_H, len * e, h * (y1 - y0) / CELL_H);
+  calls++;
+}
+
+// wie stroke1, aber mit sichtbarer Länge und Dicke in Pixeln
+function strokeVis(g, k, ox, oy, x, y, a, vis, sp, flip, alpha, px) {
+  const len = vis / STROKE_END[sp], span = STROKE_Y[sp][1] - STROKE_Y[sp][0];
+  stroke1(g, k, ox, oy, x, y, a, len, sp, flip, alpha, px / (len * span / CELL_W));
+}
+
+function newCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, Math.ceil(w)); c.height = Math.max(2, Math.ceil(h));
+  const g = c.getContext('2d');
+  g.globalCompositeOperation = 'lighter';
+  return [c, g];
+}
+
+// ---------- Layout (locker, unregelmässig, sehr unterschiedliche Grössen) ----------
+function layout() {
+  randomSeed(LAYOUT_SEED);
+  let asp = height / width, taken = [];
+  let rad = (sz) => sz * DANDELION_SIZE * 0.22;
+  let sizes = [];
+  for (let i = 0; i < BIG; i++) sizes.push(random(BIG_SIZE[0], BIG_SIZE[1]));
+  for (let i = 0; i < COUNT; i++) sizes.push(random(SIZE_RANGE[0], SIZE_RANGE[1]));
+  for (let sz of sizes) {
+    let best = null, bestD = -Infinity;
+    for (let k = 0; k < 3; k++) {
+      let c = { x: random(0.05, 0.95), y: random(0.02, 0.98), size: sz };
+      let dmin = Infinity;
+      for (let t of taken) dmin = min(dmin, dist(c.x, c.y * asp, t.x, t.y * asp) - rad(t.size) - rad(sz));
+      if (dmin > bestD) { bestD = dmin; best = c; }
+    }
+    taken.push(best);
+  }
+  let groups = [];
+  for (let g = 0; g < 6; g++) groups.push({ x: random(0.1, 0.9), y: random(0.05, 0.95) });
+  for (let i = 0; i < DEEP_COUNT; i++) {
+    let c = random() < 0.55
+      ? (g => ({ x: g.x + randomGaussian() * 0.09, y: g.y + randomGaussian() * 0.04 }))(random(groups))
+      : { x: random(0.02, 0.98), y: random(0.01, 0.99) };
+    taken.push({ x: constrain(c.x, 0.02, 0.98), y: constrain(c.y, 0.01, 0.99), size: random(0.35, 1.6), deep: true });
+  }
+  for (let i = 0; i < CROWD; i++)
+    taken.push({ x: random(0.02, 0.98), y: random(0.01, 0.99), size: random(CROWD_SIZE[0], CROWD_SIZE[1]), crowd: true });
+
+  for (let c of taken) {
+    let big = !c.deep && !c.crowd && c.size > SIZE_RANGE[1];
+    dands.push({
+      x: c.x, y: c.y, size: c.size, big,
+      deep: !!c.deep, crowd: !!c.crowd, front: !c.deep && !c.crowd,
+      dz: c.crowd ? random(0.05, 0.6) : c.deep ? random(0.6, 1) : big ? random(0, 0.15) : random(0.1, 0.7),
+      drift: random(1000), seed: random(1000), rs: random(1000),
+      spin: random([-1, 1]) * random(0.6, 1.3),
+      flip: random() < 0.5 ? 1 : -1,
+      appear: random(0.5),
+      fade: random(),            // in welcher Reihenfolge die kleinen in der Stille verschwinden
+      dx: 0, dy: 0, cx: 0, cy: 0,
+    });
+  }
+}
+
+// ---------- Vorzeichnen ----------
+// Eine Form = viele eurer Striche, die aus einer Mitte strahlen:
+// kurze, dichte Striche bilden den leuchtenden Kern, lange geschwungene Haare (aus 2–3
+// aneinandergesetzten Strichen, die sich verjüngen) reichen hinaus – wie in eurer Zeichnung.
+// Zwei Varianten (A, B) mit leicht anderer Lage: wechselt man nah dazwischen, zucken die Haare.
+function bakeForm(nHairs, size, nLive, outer = 1) {
+  const L = width * STROKE_SIZE * DANDELION_SIZE * size;
+  const C = width * CORE_SIZE * DANDELION_SIZE * size;
+  const base = BRIGHTNESS / 255;
+  const E = { f: [], h: [], v: [] };   // f = vorne, h = hinten (dunkler), v = vorne Variante B
+  const live = [];
+  const SEG = L * 0.25;               // Länge eines Strichs in einem langen Haar
+  const W = width / 446 * sqrt(size);  // Strichdicke wächst mit der Form (bezogen auf euren Canvas)
+  // ein Strich als Eintrag: sichtbare Länge vis und Dicke px werden in Atlas-Masse umgerechnet
+  const mk = (x, y, a, vis, sp, b, px, seed) => {
+    const e = STROKE_END[sp], len = vis / e, span = STROKE_Y[sp][1] - STROKE_Y[sp][0];
+    return [x, y, a, len, sp, random([-1, 1]), b, px / (len * span / CELL_W), seed];
+  };
+  for (let i = 0; i < nHairs; i++) {
+    let z = random(-1, 1), ang = random(TWO_PI);
+    let fr = sqrt(1 - z * z);
+    let fore = max(fr, 0.12) * 1.25, persp = 1 + z * PERSPECTIVE;
+    let b = base * lerp(DEPTH_DIM, 1.35, (z + 1) / 2) * ease(constrain((fr - 0.15) / 0.25, 0, 1));
+    let seed = random(1000);
+    if (random() >= LONG_SHARE) {
+      // Kern: kurze Striche, dicht um die Mitte, leicht verwirbelt
+      let r0 = pow(random(), CORE_POW) * C * fore * persp;
+      let a = ang + random(-1, 1) * CORE_SWIRL;
+      let sp = floor(random(STROKE_COUNT));
+      let e = mk(cos(ang) * r0, sin(ang) * r0, a, L * random(0.07, 0.2) * fore * persp, sp, b * 0.95, CORE_PX * W * random(0.7, 1.2), seed);
+      (z < 0 ? E.h : E.f).push(e);
+      if (z >= 0) { let e2 = e.slice(); e2[2] += random(-1, 1) * VARIANT * 2; E.v.push(e2); }
+      continue;
+    }
+    // langes Haar: aus mehreren langen Strichen, schwingt hinaus und wird zur Spitze dünner
+    let r0 = random(0.55, 1.0) * C * fore * persp;   // Haare wachsen aus dem Rand des Kerns
+    let total = L * random(0.45, 1.25) * fore * persp;
+    let segs = constrain(round(total / SEG), 2, 7);
+    let curl = random(-1, 1) * CURL, wave = random(0.2, 0.5), ph = random(TWO_PI);
+    const chain = (ang0, curlK, lenK) => {
+      let out = [], x = cos(ang0) * r0, y = sin(ang0) * r0, a = ang0;
+      for (let j = 0; j < segs; j++) {
+        let vis = total / segs * lenK * random(0.9, 1.1);
+        if (j > 0) a += (curl + wave * sin(ph + j * 1.3)) * curlK;
+        let t = j / segs;
+        out.push(mk(x, y, a, vis * 1.15, random(LONG_SPRITES), b * 0.9 * (1 - t * 0.55), HAIR_W * W * (1 - t * 0.65), seed));
+        x += cos(a) * vis; y += sin(a) * vis;
+      }
+      return out;
+    };
+    let ca = chain(ang, 1, 1);
+    (z < 0 ? E.h : E.f).push(...ca);
+    if (z >= 0) E.v.push(...chain(ang + random(-1, 1) * VARIANT, random(0.6, 1.4), random(0.85, 1.15)));
+    if (z > 0.1 && live.length < nLive) live.push(ca[0]);
+  }
+  const tipR = (e) => Math.hypot(e[0] + cos(e[2]) * e[3] * STROKE_END[e[4]], e[1] + sin(e[2]) * e[3] * STROKE_END[e[4]]);
+  let ext = 1;
+  for (let k in E) for (let e of E[k]) ext = max(ext, tipR(e) + e[3] * 0.1);
+  // grosse: die äussersten Haare einzeln zeichnen (sie drehen wie auf einer Kugel und zittern)
+  let out = [];
+  if (outer < 1) {
+    let cand = [];
+    for (let k of ['f', 'h']) for (let e of E[k]) if (tipR(e) > outer * ext) cand.push({ e, k });
+    cand.sort((p, q) => tipR(q.e) - tipR(p.e));
+    out = cand.slice(0, MAX_OUTER);
+    let skip = new Set(out.map(o => o.e));
+    for (let k of ['f', 'h']) E[k] = E[k].filter(e => !skip.has(e));
+    let skipSeeds = new Set(out.map(o => o.e[8]));
+    E.v = E.v.filter(e => !skipSeeds.has(e[8]) || tipR(e) <= outer * ext);
+  }
+  let inner = 1;
+  for (let k in E) for (let e of E[k]) inner = max(inner, tipR(e) + e[3] * 0.1);
+  const res = min(1, MAX_STAMP / (2 * inner));
+  return { res, ext, out, live,
+    A: bakeLayer([...E.h, ...E.f], res),
+    B: bakeLayer([...E.h, ...E.v], res) };
+}
+
+// Zeichnet eine Liste von Strichen in ein eng zugeschnittenes Bild
+function bakeLayer(list, res) {
+  if (!list.length) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let [x, y, a, len, sp] of list) {
+    let l = len * STROKE_END[sp], ex = x + cos(a) * l, ey = y + sin(a) * l, pad = len * 0.1;
+    x0 = min(x0, x - pad, ex - pad); x1 = max(x1, x + pad, ex + pad);
+    y0 = min(y0, y - pad, ey - pad); y1 = max(y1, y + pad, ey + pad);
+  }
+  const [c, g] = newCanvas((x1 - x0) * res + 2, (y1 - y0) * res + 2);
+  for (let [x, y, a, len, sp, fl, b, th] of list) stroke1(g, res, 1 - x0 * res, 1 - y0 * res, x, y, a, len, sp, fl, b, th);
+  return { c, x: x0 - 1 / res, y: y0 - 1 / res };
+}
+
+function bakeAll() {
+  randomSeed(LAYOUT_SEED + 100);
+  for (let i = 0; i < STAMP_POOL; i++) stamps.push(bakeForm(HAIRS, 1, LIVE));
+  for (let d of dands) {
+    if (d.big) { d.stamp = bakeForm(HAIRS_BIG, d.size, LIVE, OUTER); d.scale = 1; }
+    else { d.stamp = stamps[floor(random(stamps.length))]; d.scale = d.size; }
+    d.rot0 = random(TWO_PI);
+  }
+}
+
+// ---------- Frame ----------
 function draw() {
+  let t0 = performance.now();
+  calls = 0;
+  DT = min(millis() / 1000 - T, 0.1);
   T = millis() / 1000;
   readPerson();
   updateSpace();
-  background(BLACK_BG ? 0 : 255);
-  pullX = (person.x - 0.5) * 2 * person.presence * PULL * width;
+  ctx.setTransform(PD, 0, 0, PD, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, width, height);
+  if (!atlasSrc || !dands.length) return;
 
-  // Wachstum pro Dandelion: alle wachsen mit der Nähe, die auf der Seite der Person etwas mehr
-  for (let p of plants) {
-    let side = 1 - min(abs(person.x - p.home.x) * 1.4, 1);
-    let grow = constrain((person.near - GROW_START) / (GROW_FULL - GROW_START), 0, 1);
-    p.g = lerp(p.g, grow * lerp(0.75, 1, side), p.speed);
-    // wie weit jeder Teil schon abgespalten ist (die Teile lösen sich nacheinander;
-    // die weit hinteren ganz zum Schluss, erst am Maximum)
-    p.off = p.parts.map((q, k) => {
-      if (k === 0) return 0;
-      let start = q.far
-        ? BACK_FROM + (1 - BACK_FROM) * 0.5 * q.farIdx / max(1, BACK_PARTS - 1)
-        : (k - 1) / (SPLIT_PARTS - 1) * 0.5;
-      return ease(constrain((person.split - start) / (1 - start), 0, 1));
+  let wT = ease(constrain((person.near - CALM_UNTIL) / (WILD_FROM - CALM_UNTIL), 0, 1));
+  wild = lerp(wild, wT, 0.03);
+  let cT = ease(constrain((SILENCE_START - person.near) / (SILENCE_START - SILENCE_FULL), 0, 1));
+  calm = lerp(calm, cT, 0.015);
+
+  ctx.globalCompositeOperation = 'lighter';
+  const tt = T * DANCE_SPEED;
+  const level = lerp(BASE_LEVEL, WILD_LEVEL, wild);
+
+  for (let d of dands) {
+    let near = 1 - d.dz;
+    let zoom = 1 + ZOOM_NEAR * ease(person.near) * near;
+    let fx = d.x + 0.012 * wob(d.drift, T * 0.03), fy = d.y + 0.006 * wob(d.drift + 3, T * 0.03);
+    let bx = 0.5 + (fx - 0.5) * zoom - (person.x - 0.5) * PARALLAX * near;
+    let by = 0.5 + (fy - 0.5) * zoom;
+    let jit = (d.crowd ? 2 : 1) * wild * JITTER * width * near;
+    let x = bx * width + jit * wob(d.seed, tt * 0.7);
+    let y = by * height + jit * wob(d.seed + 50, tt * 0.7);
+    let breath = d.big ? 1 + calm * BREATH * sin(T * 0.4 + d.rs) : 1;
+    d.drawScale = d.scale * lerp(DEPTH_SCALE[0], DEPTH_SCALE[1], d.dz) * (d.front ? 1 + calm * CALM_GROW : 1) * breath;
+    // Void: wegschieben, dann langsam zurückgleiten (um den Void herum, nicht hindurch)
+    let back = Math.exp(-VOID_RETURN * DT);
+    d.dx *= back; d.dy *= back;
+    let p = pushOut(x + d.dx, y + d.dy, d.stamp.ext * d.drawScale * 0.6 + VOID_MARGIN * width);
+    let k = 1 - Math.exp(-VOID_PUSH * DT);
+    d.dx += (p[0] - x - d.dx) * k; d.dy += (p[1] - y - d.dy) * k;
+    d.cx = x + d.dx; d.cy = y + d.dy;
+    d.rot = (d.rot ?? d.rot0) + DT * d.spin * lerp(ROT_SPEED, ROT_WILD, wild);
+    // Stille: die kleinen sinken nacheinander ins Dunkel, die grossen bleiben
+    let silent = d.big ? SILENT_BIG : d.deep ? SILENT_DEEP : SILENT_SMALL;
+    let order = ease(constrain(calm * 1.6 - d.fade * 0.6, 0, 1));
+    d.level = lerp(1, silent, order);
+  }
+
+  for (let d of dands) {
+    let vis = 1;
+    if (d.crowd) {
+      vis = ease(constrain((wild - d.appear) / 0.4, 0, 1));
+      if (vis < 0.01) continue;
+    }
+    let st = d.stamp, sc = d.drawScale;
+    let al = level * d.level * lerp(DEPTH_BRIGHT[0], DEPTH_BRIGHT[1], d.dz) * vis;
+    if (al < 0.01) continue;
+    let rot = d.rot + wild * SHAKE * wob(d.rs, tt * 0.5);
+    let sph = SPHERE * sin(T * 0.07 + d.rs) * (1 + wild);
+    let m = wild * constrain(0.5 + 0.9 * wob(d.seed + 5, tt * 0.8), 0, 1);
+    if (d.front) {
+      // grosse zucken über ihre äusseren Haare – sie brauchen nur ein Bild (spart viel Fläche)
+      if (d.big) m = 0;
+      stamp(st.A, st, d, rot, sc, al * (1 - m * 0.85));
+      if (m > 0.08) stamp(st.B, st, d, rot, sc, al * m);
+      if (st.out.length) outerHairs(d, rot, sph, sc, al, m, tt);
+      if (wild > 0.1) liveStrokes(d, rot, sc, al, tt);
+    } else {
+      stamp(d.crowd && m > 0.5 ? st.B : st.A, st, d, rot, sc * (d.crowd ? lerp(0.7, 1, vis) : 1), al);
+    }
+  }
+
+  updateSeeds();
+  drawFireflies();
+  ctx.setTransform(PD, 0, 0, PD, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  jsMs = lerp(jsMs, performance.now() - t0, 0.1);
+  fpsSmooth = lerp(fpsSmooth, frameRate() || 60, 0.05);
+  if (showHud) drawHud();
+}
+
+function stamp(ly, st, d, rot, sc, al) {
+  if (!ly || al <= 0.003) return;
+  const k = sc * PD, c = Math.cos(rot) * k, s = Math.sin(rot) * k;
+  ctx.globalAlpha = Math.min(1, al);
+  ctx.setTransform(c, s, -s * d.flip, c * d.flip, d.cx * PD, d.cy * PD);
+  ctx.drawImage(ly.c, ly.x, ly.y, ly.c.width / st.res, ly.c.height / st.res);
+  calls++;
+}
+
+// grosse: die äussersten Haare einzeln (das ganze Haar dreht um die Mitte → bleibt zusammenhängend)
+function outerHairs(d, rot, sph, sc, al, m, tt) {
+  for (let o of d.stamp.out) {
+    let [x, y, a, len, sp, fl, b, th, seed] = o.e;
+    let jig = wild * (0.08 * wob(seed, tt) + VARIANT * m * (seed % 2 < 1 ? 1 : -1));
+    let r = rot + (o.k === 'h' ? -sph : sph) + jig;
+    let cr = Math.cos(r), sr = Math.sin(r), yy = y * d.flip;
+    let px = d.cx + (x * cr - yy * sr) * sc, py = d.cy + (x * sr + yy * cr) * sc;
+    stroke1(ctx, PD, 0, 0, px, py, a * d.flip + r, len * sc, sp, fl, b * al, th);
+  }
+}
+
+// nah: einzelne Striche zucken lebendig (je unruhiger, desto mehr)
+function liveStrokes(d, rot, sc, al, tt) {
+  const L = d.stamp.live, n = Math.round(L.length * wild);
+  for (let i = 0; i < n; i++) {
+    let [x, y, a0, len, sp, fl, b, th, seed] = L[i];
+    let twitch = pow(max(0, wob(seed + 77, tt * 0.6)), 6) * 6;
+    let a = a0 * d.flip + rot + wild * (DANCE * wob(seed, tt) + TWITCH * twitch * (seed % 2 < 1 ? 1 : -1));
+    let fl2 = max(0, wob(seed + 19, tt * 1.7));
+    let r0 = Math.hypot(x, y) * sc;
+    stroke1(ctx, PD, 0, 0, d.cx + cos(a) * r0, d.cy + sin(a) * r0, a, len * sc * (1 + 0.25 * wob(seed + 9, tt * 1.3)), sp, -fl, b * al * wild * (0.3 + fl2), th);
+  }
+}
+
+// ---------- Loslassen ----------
+// In der Stille lösen sich einzelne Haare aussen von den Formen und treiben ganz langsam
+// nach oben/aussen davon, bis sie verblassen. Nah werden sie weggewirbelt und verlöschen schnell.
+function updateSeeds() {
+  seedAcc += SEED_RATE * calm * DT;
+  const src = dands.filter(d => d.front && d.level > 0.3);
+  while (seedAcc >= 1 && seeds.length < SEEDS && src.length) {
+    seedAcc -= 1;
+    // grosse geben mehr ab
+    const bigs = src.filter(q => q.big);
+    let d = bigs.length && random() < 0.6 ? random(bigs) : random(src);
+    let a = random(TWO_PI), r = d.stamp.ext * d.drawScale * random(0.45, 0.8);
+    seeds.push({
+      x: d.cx + cos(a) * r, y: d.cy + sin(a) * r, a, ang: a + random(-0.3, 0.3),
+      vis: width * random(0.03, 0.06) * (d.big ? 1.2 : 0.9), sp: random(LONG_SPRITES), sp2: random(LONG_SPRITES),
+      fl: random([-1, 1]), bend: random(-0.5, 0.5), px: width / 446 * random(1.6, 2.4),
+      life: random(SEED_LIFE[0], SEED_LIFE[1]), age: 0,
+      seed: random(1000), b: random(0.5, 0.9), spin: random(-0.15, 0.15),
     });
   }
-
-  // wohin jedes Dandelion gerade «greift» (Richtung Nachbar, Abstand, Stärke)
-  let link = constrain((person.near - CONNECT_FROM) / (CONNECT_FULL - CONNECT_FROM), 0, 1);
-  let reachOf = {};
-  for (let e of edges) {
-    let vis = 1;   // ein abgespaltener Teil greift erst, wenn er sich gelöst hat
-    for (let n of [e.a, e.b]) if (n.k > 0) vis = min(vis, plants[n.pi].off[n.k]);
-    let ge = ease(constrain((link - e.delay) / (1 - e.delay), 0, 1)) * vis;
-    if (ge < 0.01) continue;
-    let A = nodePos(e.a), B = nodePos(e.b);
-    let ax = A.x * width, ay = A.y * height, bx = B.x * width, by = B.y * height;
-    let D = dist(ax, ay, bx, by);
-    if (D < 0.05 * width) continue;
-    let th = atan2(by - ay, bx - ax);
-    (reachOf[e.a.pi + '_' + e.a.k] ??= []).push({ th, D, g: ge });
-    (reachOf[e.b.pi + '_' + e.b.k] ??= []).push({ th: th + PI, D, g: ge });
-  }
-
-  // alle Striche sammeln …
-  let list = [];
-  plants.forEach((p, pi) => {
-    for (let s of p.strands) {
-      let q = p.parts[s.part], o = p.off[s.part];
-      if (s.part > 0 && o < 0.01) continue;
-      let dl = s.part === 0 ? q.delay : q.delay * o;
-      let gp = constrain((p.g - dl) / (1 - dl), 0, 1);
-      let gs = ease(constrain((gp - s.delay * 0.5) / (1 - s.delay * 0.5), 0, 1));
-      let lump = noise(q.lump + 1.3 * cos(s.ang), q.lump + 1.3 * sin(s.ang), T * 0.03);
-      let shape = constrain(1 + LUMPY * (lump - 0.5) * 2.4, 0.4, 1.6);
-      let size = lerp(1, q.size, o) * (s.part > 0 ? o : 1) * DANDELION_SIZE;
-
-      // Tiefe: der Strich zeigt in eine Richtung im Raum, das Dandelion dreht sich.
-      // Daraus ergibt sich, wohin er auf dem Bildschirm zeigt, wie lang er wirkt
-      // (von vorne gesehen kurz) und wie hell er ist (hinten dunkler).
-      let sAng = s.ang, fore = 1, persp = 1, bright = 1;
-      if (DEPTH) {
-        let xy = sqrt(1 - s.z * s.z);
-        let vx = xy * cos(s.ang), vy = xy * sin(s.ang), vz = s.z;
-        let yaw = T * ROT_SPEED * q.spin + q.rs + (person.x - 0.5) * ROT_PERSON * person.presence;
-        let tilt = sin(T * 0.13 + q.rs) * TILT;
-        let x1 = vx * cos(yaw) + vz * sin(yaw), z1 = -vx * sin(yaw) + vz * cos(yaw);
-        let y2 = vy * cos(tilt) - z1 * sin(tilt), z2 = vy * sin(tilt) + z1 * cos(tilt);
-        sAng = atan2(y2, x1);
-        fore = max(sqrt(x1 * x1 + y2 * y2), 0.12) * 1.25;   // *1.25: gleich gross wirkend wie ohne Tiefe
-        persp = 1 + z2 * PERSPECTIVE;
-        bright = lerp(DEPTH_DIM, 1.35, (z2 + 1) / 2);      // vorne heller als normal, hinten dunkler
-      }
-      if (q.far) bright *= BACK_DIM;   // die weit hinteren sind dunkler als alles andere
-      // Länge wie im ersten Prototyp, beim Wachsen länger (auf manchen Seiten mehr)
-      let seg = width * STROKE_SIZE * (s.scale + s.f * 0.6) * size * (1 + gs * GROW_LEN * shape) * fore * persp;
-      // erst wird der Strich länger, dann setzen weitere Striche an
-      let n = 1 + (s.max - 1) * ease(constrain((gs - 0.15) / 0.85, 0, 1)) * shape;
-
-      // greift dieser Strahl zu einem Nachbarn? dann kommen weitere Striche in dessen Richtung dazu
-      let w = 0, dir = 0;
-      let reaches = s.reacher && reachOf[pi + '_' + s.part];
-      if (reaches) {
-        for (let r of reaches) {
-          let d = abs(wrapA(sAng - r.th));
-          let ww = r.g * pow(max(0, 1 - d / REACH_WIDTH), 1.5);
-          if (ww > w) { w = ww; dir = wrapA(r.th - sAng); n = max(n, n + max(0, r.D * s.reach / (seg * 0.45 + 1) - n) * ww); }
-        }
-      }
-      // weich nachführen (kein Springen, wenn sich etwas ändert)
-      s.sN = lerp(s.sN, n, 0.05);
-      s.sW = lerp(s.sW, w, 0.04);
-      s.sD = lerp(s.sD, dir, 0.04);
-
-      let m = SPLIT_TRAVEL ? o : 1;   // wandern oder direkt am Platz entstehen
-      let cx = (p.home.x + q.dx * m) * width, cy = (p.home.y + q.dy * m) * height;
-      if (AVOID) { pushCenter(cx, cy); cx = pv.x; cy = pv.y; }   // das ganze Dandelion weicht aus
-      let home = { x: cx / width, y: cy / height };
-      // Startpunkt: im Kern verteilt, wie im ersten Prototyp
-      let r = s.f * CORE_SIZE * width * size * (1 + gs * 0.4) * fore * persp;
-      let x = cx + cos(sAng) * r, y = cy + sin(sAng) * r;
-      let a = sAng + sin(T * 0.4 + s.sway) * 0.04;
-      let target = sAng + s.sD;
-      let total = min(s.sN, s.segs.length);
-      for (let i = 0; i < ceil(total); i++) {
-        let sg = s.segs[i];
-        let frac = min(1, total - i);
-        if (i > 0) a += sg.bend * (1 - s.sW) + wrapA(target - a) * 0.45 * s.sW;
-        a += turnAway(x, y, a);   // wächst von der Person weg
-        let len = seg * frac * (i === 0 ? 1 : 0.9);
-        if (len < 2) break;
-        let ex = x + cos(a) * len, ey = y + sin(a) * len;
-        list.push([warp(x, y, home), warp(ex, ey, home), sg.sprite, sg.flip, bright]);
-        // Gabelung: ein kürzerer Strich zweigt an dieser Stelle ab
-        if (sg.fork && frac > 0.2) {
-          let fa = a + sg.fork;
-          list.push([warp(x, y, home), warp(x + cos(fa) * len * 0.65, y + sin(fa) * len * 0.65, home),
-            s.segs[(i + 5) % s.segs.length].sprite, -sg.flip, bright]);
-        }
-        // der nächste Strich setzt kurz vor dem Ende an (wie beim Zeichnen)
-        x += cos(a) * len * STROKE_END[sg.sprite] * 0.9;
-        y += sin(a) * len * STROKE_END[sg.sprite] * 0.9;
-      }
+  if (seedAcc > 1) seedAcc = 1;
+  const v = lerp(SEED_SPEED, SEED_SPEED * 25, wild) * width;
+  for (let i = seeds.length - 1; i >= 0; i--) {
+    let s = seeds[i];
+    s.age += DT * (1 + wild * 6);   // nah verlöschen sie schnell
+    if (s.age > s.life) { seeds.splice(i, 1); continue; }
+    // Richtung: nach aussen, langsam nach oben drehend, sanft schwankend
+    let dir = s.a + wob(s.seed, T * 0.15) * 0.8 + wild * wob(s.seed + 3, T * 2) * 3;
+    let vx = cos(dir), vy = sin(dir) * (1 - SEED_RISE) - SEED_RISE;
+    s.x += vx * v * DT; s.y += vy * v * DT;
+    let p = pushOut(s.x, s.y, width * 0.01); s.x = p[0]; s.y = p[1];
+    s.ang += s.spin * DT + wild * 0.2 * wob(s.seed + 9, T * 3);
+    let env = min(1, s.age / 2) * min(1, (s.life - s.age) / 5);
+    let al = env * s.b * lerp(0.9, 0.5, wild);
+    // ein kleines Haar aus zwei eurer Striche, leicht gebogen
+    let A = al * BRIGHTNESS / 255 * 1.6, h = s.vis / 2;
+    let a2 = s.ang + s.bend * (1 + 0.3 * wob(s.seed + 5, T * 0.3));
+    strokeVis(ctx, PD, 0, 0, s.x, s.y, s.ang, h * 1.1, s.sp, s.fl, A, s.px);
+    strokeVis(ctx, PD, 0, 0, s.x + cos(s.ang) * h, s.y + sin(s.ang) * h, a2, h * 1.1, s.sp2, s.fl, A * 0.8, s.px * 0.6);
+    if (SEED_GLOW > 0) {
+      let g = width * 0.006;
+      ctx.setTransform(PD, 0, 0, PD, 0, 0);
+      ctx.globalAlpha = Math.min(1, al * SEED_GLOW);
+      ctx.drawImage(glow, s.x - g, s.y - g, g * 2, g * 2);
+      calls++;
     }
-  });
-
-  // … und auf einmal zeichnen
-  drawStrokes(list);
-  drawFireflies();
-  drawCount = list.length;
-  if (showDebug) drawDebug();
-}
-
-// Zeichnet eure Striche: jeder von Punkt A nach Punkt B
-function drawStrokes(list) {
-  if (!atlas || atlas.width < 10) return;
-  shrinkAtlas();
-  if (BLACK_BG) blendMode(ADD);   // Überlagerungen werden heller → leuchtender Kern, Tiefe
-  drawingContext.globalAlpha = BRIGHTNESS / 255;   // schneller als tint()
-  let k = atlasScale;
-  for (let [A, B, sprite, flip, bright] of list) {
-    let dx = B[0] - A[0], dy = B[1] - A[1], len = sqrt(dx * dx + dy * dy);
-    if (len < 2) continue;
-    drawingContext.globalAlpha = min(1, BRIGHTNESS / 255 * bright);
-    let h = len * (CELL_H / CELL_W);
-    let sx = (sprite % ATLAS_COLS) * CELL_W, sy = floor(sprite / ATLAS_COLS) * CELL_H;
-    push();
-    translate(A[0], A[1]);
-    rotate(atan2(dy, dx));
-    scale(1, flip);
-    image(atlas, 0, -h / 2, len, h, sx * k, sy * k, CELL_W * k, CELL_H * k);
-    pop();
+    if (s.y < -height * 0.05 || s.x < -width * 0.1 || s.x > width * 1.1) seeds.splice(i, 1);
   }
-  drawingContext.globalAlpha = 1;
-  blendMode(BLEND);
 }
 
-// ---------- Glühwürmchen ----------
-// kleines weiches Licht, einmal vorgezeichnet (reines Canvas, schnell)
+// ---------- Glühpunkte ----------
 function makeFireflies() {
-  let col = BLACK_BG ? [240, 245, 200] : [40, 40, 40];
-  let c = document.createElement('canvas');
-  c.width = c.height = 32;
-  let x = c.getContext('2d');
-  let g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
-  let rgba = (a) => `rgba(${col[0]},${col[1]},${col[2]},${a})`;
-  g.addColorStop(0, rgba(1));
-  g.addColorStop(0.2, rgba(0.75));
-  g.addColorStop(0.5, rgba(0.15));
-  g.addColorStop(1, rgba(0));
-  x.fillStyle = g;
-  x.fillRect(0, 0, 32, 32);
+  const [c, g] = newCanvas(32, 32);
+  g.globalCompositeOperation = 'source-over';
+  let gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.2, 'rgba(255,255,255,0.75)');
+  gr.addColorStop(0.5, 'rgba(255,255,255,0.15)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
   glow = c;
-  flies = [];
   for (let i = 0; i < FIREFLIES; i++) flies.push({
-    x: random(), y: random(), seed: random(1000),
-    v: random(0.5, 1.4),                          // jedes ein bisschen anders schnell
-    size: random(0.6, 1.4), dim: random(0.5, 1),  // kleine, schwache wirken weiter weg
-    rate: random(FF_BLINK[0], FF_BLINK[1]), ph: random(TWO_PI),
+    x: random(), y: random(), seed: random(1000), v: random(0.5, 1.4),
+    size: random(0.6, 1.4), dim: random(0.5, 1),
+    rate: random(FF_BLINK[0], FF_BLINK[1]), ph: random(TWO_PI), t: 0, hist: [],
   });
 }
 
 function drawFireflies() {
-  if (!glow || !flies.length) return;
-  let dt = min(deltaTime, 100) / 1000;
-  if (BLACK_BG) blendMode(ADD);
+  ctx.setTransform(PD, 0, 0, PD, 0, 0);
+  let speed = lerp(FF_SPEED, FF_SPEED_NEAR, wild);
+  let silent = lerp(1, FF_SILENT, calm);
   for (let f of flies) {
-    // sehr langsam in eine Richtung, die sich weich ändert
-    let ang = noise(f.seed, T * 0.04) * TWO_PI * 2;
-    f.x += cos(ang) * FF_SPEED * f.v * dt;
-    f.y += sin(ang) * FF_SPEED * f.v * dt * width / height;
+    f.t += DT * lerp(0.04, 0.9, wild);
+    let ang = noise(f.seed, f.t) * TWO_PI * 2;
+    f.x += cos(ang) * speed * f.v * DT;
+    f.y += sin(ang) * speed * f.v * DT * width / height;
     if (f.x < -0.02) f.x += 1.04; if (f.x > 1.02) f.x -= 1.04;
     if (f.y < -0.02) f.y += 1.04; if (f.y > 1.02) f.y -= 1.04;
-    // langsames Aufleuchten und Verblassen
-    let tw = 0.5 + 0.5 * sin(T * f.rate + f.ph);
-    tw *= tw;
-    let s = FF_SIZE * (width / 1000) * f.size * (0.8 + 0.4 * tw);
-    drawingContext.globalAlpha = FF_BRIGHT * f.dim * (0.2 + 0.8 * tw);
-    let fx = f.x * width, fy = f.y * height;
-    pushAway(fx, fy, AVOID_HOLE, AVOID_REACH);
-    drawingContext.drawImage(glow, pv.x - s, pv.y - s, s * 2, s * 2);
+    let pp = pushOut(f.x * width, f.y * height, width * 0.01);
+    f.x = pp[0] / width; f.y = pp[1] / height;
+    f.ph += DT * f.rate * lerp(1, 4, wild);
+    let tw = 0.5 + 0.5 * sin(f.ph); tw *= tw;
+    let s = FF_SIZE * (width / 1000) * f.size * (0.8 + 0.4 * tw) * 2.5;
+    let a = FF_BRIGHT * f.dim * (0.2 + 0.8 * tw) * silent;
+    let fx = pp[0], fy = pp[1];
+    f.hist.unshift([fx, fy]);
+    if (f.hist.length > FF_TRAIL + 1) f.hist.length = FF_TRAIL + 1;
+    for (let k = f.hist.length - 1; k >= 0; k--) {
+      let [hx, hy] = f.hist[k];
+      if (k > 0 && (wild < 0.1 || Math.abs(hx - fx) > width * 0.2)) continue;
+      ctx.globalAlpha = a * (k === 0 ? 1 : wild * 0.5 * (1 - k / (FF_TRAIL + 1)));
+      ctx.drawImage(glow, hx - s, hy - s, s * 2, s * 2);
+      calls++;
+    }
   }
-  drawingContext.globalAlpha = 1;
-  blendMode(BLEND);
 }
 
-// ---------- Ausweichen ----------
-// Der Raum der Person: eine Halbellipse am unteren Rand, folgt x, wächst mit der Nähe.
+// ---------- Void ----------
 const space = { x: 0, rx: 1, ry: 1 };
-const pv = { x: 0, y: 0 };      // Ergebnis von pushAway()
-
+let voidX = 0.5;
 function updateSpace() {
-  let Sw = width * lerp(AVOID_FAR, AVOID_NEAR, ease(person.near)) * person.presence;
-  let w = 1 + (noise(7.7, T * 0.1) - 0.5) * 0.25;   // atmet ganz leicht
-  space.x = person.x * width;
-  space.rx = max(1, Sw * 0.55 * w);
-  space.ry = max(1, Sw * AVOID_TALL * w);
+  voidX = lerp(voidX, person.x, VOID_SMOOTH);
+  let n = ease(person.near);
+  let breath = 1 + (noise(7.7, T * 0.1) - 0.5) * 0.15;
+  space.x = voidX * width;
+  space.rx = max(1, width * lerp(VOID_WIDTH_FAR, VOID_WIDTH_NEAR, n) / 2 * breath);
+  space.ry = max(1, height * lerp(VOID_HEIGHT_FAR, VOID_HEIGHT_NEAR, n) * breath);
 }
-
-// Schiebt einen Punkt aus dem Raum heraus (nach oben und zur Seite). Alles innerhalb von «reach»
-// wird nach aussen zusammengedrückt, nichts überkreuzt sich. Ergebnis in pv.
-function pushAway(x, y, hole, reach) {
-  pv.x = x; pv.y = y;
-  if (!AVOID || space.rx < 3) return;
-  let u = (x - space.x) / space.rx, v = min((y - height) / space.ry, -0.0001);
-  let r = sqrt(u * u + v * v);
-  if (r >= reach) return;
-  let r2 = hole + r * (reach - hole) / reach;
-  pv.x = space.x + u / r * r2 * space.rx;
-  pv.y = height + v / r * r2 * space.ry;
-}
-
-// Mitte eines ganzen Dandelions: weicht weiter und weicher aus als einzelne Striche
-function pushCenter(x, y) {
-  pushAway(x, y, AVOID_HOLE * 1.1, AVOID_REACH * 1.6);
-  let k = constrain(AVOID_CENTERS, 0, 1);
-  pv.x = lerp(x, pv.x, k); pv.y = lerp(y, pv.y, k);
-}
-
-// Beim Wachsen biegt sich ein Arm von der Person weg
-function turnAway(x, y, a) {
-  if (!AVOID || AVOID_TURN <= 0 || space.rx < 3) return 0;
-  let u = (x - space.x) / space.rx, v = min((y - height) / space.ry, -0.0001);
-  let r = sqrt(u * u + v * v), reach = AVOID_REACH * 1.5;
-  if (r >= reach) return 0;
-  let away = atan2(min(y - height, -1), x - space.x);   // weg vom Raum, nie nach unten
-  let k = ease(1 - r / reach);
-  return wrapA(away - a) * AVOID_TURN * k;
-}
-
-// Das Bild mit euren Strichen wird einmal verkleinert – auf dem Screen sind die
-// Striche kleiner als im Scan, und kleine Bilder zeichnen viel schneller.
-let atlasScale = 1;
-function shrinkAtlas() {
-  if (!atlas || atlas.width < 10 || atlasScale !== 1) return;
-  atlasScale = ATLAS_SCALE;
-  atlas.resize(round(atlas.width * atlasScale), round(atlas.height * atlasScale));
-}
-
-// Verschiebt einen Punkt: Zug zur Seite der Person + Ausweichen
-function warp(x, y, home, tLink) {
-  let f;
-  if (home) {
-    let dx = x - home.x * width, dy = y - home.y * height;
-    let d = sqrt(dx * dx + dy * dy) / width;
-    f = 0.15 + pow(min(d / 0.35, 1.3), 1.3);    // Spitzen werden stärker gezogen als der Kern
-  } else {
-    f = 0.15 + 0.85 * sin(PI * (tLink ?? 0.5)); // Verbindungen hängen in der Mitte durch
-  }
-  x += pullX * f;
-
-  pushAway(x, y, AVOID_HOLE, AVOID_REACH);   // Striche werden zur Seite und nach oben gedrückt
-  x = pv.x; y = pv.y;
-  return [x, y];
+// Liegt der Punkt (mit Abstand rad) im Void, wird er an den Rand geschoben – unten eher
+// zur Seite, weiter oben über den Void hinweg. Gibt die neue Position [x, y] zurück.
+function pushOut(x, y, rad) {
+  if (!VOID) return [x, y];
+  const RX = space.rx + rad, RY = space.ry + rad;
+  let u = (x - space.x) / RX, v = (height - y) / RY;
+  if (v < 0) v = 0;
+  let r = Math.hypot(u, v);
+  if (r >= 1) return [x, y];
+  if (r < 1e-4) { u = 0; v = 1; r = 1; }
+  return [space.x + u / r * RX, height - v / r * RY];
 }
 
 // ---------- Person ----------
 function readPerson() {
   let px = poster.position.x, py = poster.position.y;
   if (abs(px - prevX) > 5 || abs(py - prevY) > 5) lastMove = millis();
-  prevX = px;
-  prevY = py;
-  // stillFor = wie lange die Person schon still steht (in ms) – für ein späteres Easter Egg
-  stillFor = millis() - lastMove;
-  let idle = IDLE_RESET && stillFor > IDLE_DELAY;
-
+  prevX = px; prevY = py;
+  stillFor = millis() - lastMove;   // für ein späteres Easter Egg
   let camX = MIRROR_X ? 1 - poster.posNormal.x : poster.posNormal.x;
-  let rawX = idle ? 0.5 : camX;
-  let rawNear = idle ? 0 : constrain(map(poster.posNormal.y, 0.15, 0.9, 0, 1), 0, 1);
-  person.x = lerp(person.x, rawX, SMOOTHING);
-  person.near = lerp(person.near, rawNear, SMOOTHING * 0.7);
-  person.presence = lerp(person.presence, idle ? 0 : 1, SMOOTHING);
-  let rawSplit = idle ? 0 : constrain((SPLIT_FROM - camX) / (SPLIT_FROM - SPLIT_FULL), 0, 1);
-  person.split = lerp(person.split, rawSplit, SMOOTHING * 0.7);
+  person.x = lerp(person.x, camX, SMOOTHING);
+  person.near = lerp(person.near, constrain(map(poster.posNormal.y, 0.15, 0.9, 0, 1), 0, 1), SMOOTHING * 0.7);
 }
 
-// ---------- Debug ----------
-function drawDebug() {
-  noStroke();
-  fill(255, 0, 0);
-  circle(person.x * width, lerp(0.45, 0.8, person.near) * height, 20);
-  noFill(); stroke(255, 90);   // Raum der Person: innen leer, aussen beginnt das Wegdrücken
-  ellipse(space.x, height, 2 * space.rx * AVOID_HOLE, 2 * space.ry * AVOID_HOLE);
-  ellipse(space.x, height, 2 * space.rx * AVOID_REACH, 2 * space.ry * AVOID_REACH);
-  noStroke();
-  fill(BLACK_BG ? 255 : 0);
-  textSize(16);
-  let state = `still ${(stillFor / 1000).toFixed(0)} s`;
-  text(`x ${person.x.toFixed(2)}  nah ${person.near.toFixed(2)}  split ${person.split.toFixed(2)}  ${state}  ${nf(frameRate(), 2, 0)} fps  ${drawCount} Striche`, 20, 30);
-  noFill();
+// ---------- Messwerte ----------
+function browserName() {
+  const u = navigator.userAgent;
+  return /Edg\//.test(u) ? 'Edge' : /Chrome\//.test(u) ? 'Chrome' : /Firefox\//.test(u) ? 'Firefox' : /Safari\//.test(u) ? 'Safari' : 'anderer';
+}
+function drawHud() {
+  ctx.setTransform(PD, 0, 0, PD, 0, 0);
+  const lines = [
+    `${fpsSmooth.toFixed(0)} fps   ${calls} drawImage   ${jsMs.toFixed(1)} ms Code/Frame   (p = Auflösung)`,
+    `Canvas ${width}×${height}  pixelDensity ${PD}  (Bildschirm ${displayDensity()})  ${browserName()}`,
+    `nah ${person.near.toFixed(2)}  unruhe ${wild.toFixed(2)}  stille ${calm.toFixed(2)}  gelöst ${seeds.length}  still ${(stillFor / 1000).toFixed(0)} s`,
+  ];
+  const fs = max(11, width / 70), top = 40;
+  ctx.font = `${fs}px monospace`;
+  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.fillRect(0, top, width, fs * 1.35 * lines.length + 8);
+  ctx.fillStyle = '#ff5050';
+  lines.forEach((l, i) => ctx.fillText(l, 8, top + fs * 1.3 * (i + 1)));
+  ctx.strokeStyle = 'rgba(255,0,0,0.5)';
+  ctx.beginPath(); ctx.ellipse(space.x, height, space.rx, space.ry, 0, PI, TWO_PI); ctx.stroke();
 }
 
 function keyPressed() {
-  if (key === 'd') showDebug = !showDebug;
-  if (key === 's') saveCanvas('wachsen', 'png');
+  if (key === 'd') showHud = !showHud;
+  if (key === 'p') {
+    const steps = [1, 0.75, 0.5];
+    pixelDensity(steps[(steps.indexOf(PD) + 1) % steps.length]);
+    PD = pixelDensity(); ctx = drawingContext;
+  }
+  if (key === 's') saveCanvas('swarm-to-silence', 'png');
 }
