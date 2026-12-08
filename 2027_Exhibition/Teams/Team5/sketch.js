@@ -1,241 +1,193 @@
 // ============================================================
-// Reactive Signs 2026 — Glowing Particle Network + Sternenhintergrund
-// Steuerung: Maus (mouseX / mouseY)
-// Stillstand -> wenige Punkte, aber immer ein sichtbares Netz
+// "Multitude" – Flower of Life Galaxy
+// Reactive Signs: schwarz/weiss, abstrakt, 480 x 1200 px
+//
+// Bewegung (Deckenkamera):
+//   links / rechts  -> Galaxie verdrillt sich zu einer Spirale, Sterne verschieben sich (Parallax)
+//   vorwaerts       -> Zoom hinein, die Sterne fliegen auf dich zu
+//   rueckwaerts     -> Zoom heraus, die Sterne ziehen sich zurueck
+// Ruheposition (Mitte) = ruhige, langsam rotierende Flower of Life
 // ============================================================
 
-// --- Fallback fuer den normalen p5.js-Editor -----------------
-if (typeof createPosterCanvas === 'undefined') {
-  window.createPosterCanvas = function () {
-    const s = min(windowWidth / 480, windowHeight / 1200);
-    createCanvas(480 * s, 1200 * s);
-  };
-}
+// Falls vorwaerts/rueckwaerts vertauscht ist: einfach auf -1 setzen
+const FORWARD_SIGN = 1;
 
-if (typeof poster === 'undefined') {
-  window.poster = {
-    get vw() { return width / 100; },
-    get position() { return { x: mouseX, y: mouseY }; },
-    get posNormal() {
-      if (mouseX === 0 && mouseY === 0) return { x: 0.5, y: 0.5 };
-      return { x: constrain(mouseX / width, 0, 1), y: constrain(mouseY / height, 0, 1) };
-    }
-  };
-}
+const RINGS = 10;             // Anzahl Kreisringe um das Zentrum
+const CIRCLE_R = 24;          // Kreisradius in vw (gross = weniger dicht)
+const LINE_W = 0.36;          // Linienstaerke in vw (10 % duenner als vorher)
+const MIN_LINE_PX = 1.44;     // Minimum in Pixeln, damit nichts verschwindet
+const SHOW_ORBIT_DOTS = true; // kleine Punkte, die auf den Kreisen kreisen
+const STAR_STYLE = 'classic'; // 'classic' = einfache Sterne wie vorher, 'detailed' = Funkel-/Detailsterne mit Tiefe
+const STAR_COUNT = 110;       // Anzahl Sterne bei 'detailed'
+const DEAD_ZONE = 0.04;       // kleiner Ruhebereich in der Mitte
+const SMOOTHING = 0.08;       // Traegheit der Bewegung (kleiner = traeger)
 
-// --- Einstellungen -------------------------------------------
-// Hintergrundsterne
-const N_BG_FAR = 120;
-const N_BG_MID = 45;
-const N_BG_NEAR = 10;
-const TWINKLE_AMT = 0.25;        // Funkel-Staerke (0 = aus)
-const TWINKLE_SPEED_MIN = 0.10;  // sehr langsam (rad/s)
-const TWINKLE_SPEED_MAX = 0.30;
-
-// Netz
-const MIN_PARTICLES = 80;   // Anzahl im Stillstand
-const MAX_PARTICLES = 180;  // Anzahl bei schneller Bewegung
-const STILL_SPEED = 0.12;   // vw pro Frame: darunter = Stillstand
-const MOVE_SPEED = 0.8;     // vw pro Frame: darueber = volle Bewegung
-const MIN_LINK_VW = 22;     // Mindest-Reichweite der Linien im Stillstand (vw)
-const MIN_LINKS = 3;        // max. Linien pro Punkt im Stillstand
-const MAX_LINKS = 7;        // max. Linien pro Punkt bei Bewegung
-
-// Radius um den Bewegungspunkt: Punkte kommen nie naeher als das -> kein Haufen
-const CORE_R_VW = 10;       // Mindestabstand zum Bewegungspunkt (vw)
-
-// Linien: immer gleich, kein Fading
-const LINE_ALPHA = 35;      // 0..255
-const LINE_WEIGHT = 0.8;    // px
-const TRAIL = false;        // true = Nachzieh-Spuren (verwischt die Linien leicht)
-
-// Punkte des Netzes
-const DOT_MIN = 2.5;
-const DOT_MAX = 6;
-const SIZE_PULSE = 0.08;
-const GLIMMER_AMP = 15;
-
-let particles = [];
-let bgStars = [];
-let mouseMovedOnce = false;
-let prevX = null, prevY = null;
-let activity = 0;           // 0 = Stillstand, 1 = Bewegung
+let sm = { x: 0, y: 0 }; // geglaettete Position, -1..1
+let stars = [];        // 'detailed'
+let classicStars = []; // 'classic'
 
 function setup() {
   createPosterCanvas();
-
-  for (let i = 0; i < N_BG_FAR; i++) bgStars.push(makeBgStar(0.5, 1.0, 40, 110));
-  for (let i = 0; i < N_BG_MID; i++) bgStars.push(makeBgStar(1.0, 1.8, 90, 180));
-  for (let i = 0; i < N_BG_NEAR; i++) bgStars.push(makeBgStar(1.8, 3.0, 170, 255));
-
-  for (let i = 0; i < MIN_PARTICLES; i++) {
-    particles.push(spawn(random(width), random(height), 1));
+  randomSeed(7);
+  for (let i = 0; i < STAR_COUNT; i++) stars.push(makeStar(random(0.3, 1)));
+  for (let i = 0; i < 50; i++) {
+    classicStars.push({ x: random(), y: random(), d: random(0.2, 1), s: random(0.7, 1.5), ph: random(TWO_PI) });
   }
 }
 
-function makeBgStar(s0, s1, b0, b1) {
+function wrap01(v) {
+  return ((v % 1) + 1) % 1;
+}
+
+// Einfacher Sternenhimmel (Parallax, Tiefe d)
+function drawClassicStars(t, vw, dotSize) {
+  noStroke();
+  fill(255);
+  for (const s of classicStars) {
+    const x = wrap01(s.x - sm.x * 0.12 * s.d) * width;
+    const y = wrap01(s.y + sm.y * 0.15 * s.d) * height;
+    const tw = 0.7 + 0.3 * sin(t * 1.5 + s.ph);
+    circle(x, y, dotSize * s.s * tw);
+  }
+}
+
+// Stern mit Tiefe z (1 = weit weg, klein / 0.3 = nah, gross)
+function makeStar(z) {
+  const c = random();
   return {
-    x: random(width),
-    y: random(height),
-    size: random(s0, s1),
-    bright: random(b0, b1),
+    bx: random(-1, 1),
+    by: random(-1, 1),
+    z: z,
+    kind: c < 0.55 ? 0 : c < 0.88 ? 1 : 2, // 0 Punkt, 1 Funkelstern, 2 Detailstern
+    size: random(0.8, 1.6),
     ph: random(TWO_PI),
-    sp: random(TWINKLE_SPEED_MIN, TWINKLE_SPEED_MAX)
+    rot: random(TWO_PI),
   };
 }
 
-function drawBackgroundStars() {
-  const t = millis() / 1000;
-  noStroke();
-  for (const s of bgStars) {
-    const p = 0.5 + 0.5 * sin(t * s.sp + s.ph);
-    const a = s.bright * (1 - TWINKLE_AMT + TWINKLE_AMT * p);
-    fill(255, a);
-    circle(s.x, s.y, s.size);
-  }
+function dz(v) {
+  // Deadzone, danach wieder auf -1..1 skaliert
+  if (abs(v) < DEAD_ZONE) return 0;
+  return (v - Math.sign(v) * DEAD_ZONE) / (1 - DEAD_ZONE);
 }
 
-function mouseMoved() {
-  mouseMovedOnce = true;
+// Spitzer Stern mit n Zacken (innen eingezogen)
+function sparkle(x, y, R, n, rot, inner) {
+  beginShape();
+  for (let i = 0; i < n * 2; i++) {
+    const a = rot + (i * PI) / n;
+    const rr = i % 2 === 0 ? R : R * inner;
+    vertex(x + cos(a) * rr, y + sin(a) * rr);
+  }
+  endShape(CLOSE);
+}
+
+function drawStars(t, dt, vw) {
+  const cx = width / 2, cy = height / 2;
+  const fieldRot = t * 0.012 + sm.x * 0.25; // Sternenhimmel dreht langsam mit
+  const ca = cos(fieldRot), sa = sin(fieldRot);
+
+  for (let i = 0; i < stars.length; i++) {
+    const s = stars[i];
+
+    // Tiefe: bei Ruhe langsamer Drift, vorwaerts naeher, rueckwaerts weiter weg
+    s.z -= (0.008 + sm.y * 0.45) * dt;
+    if (s.z < 0.3) { stars[i] = makeStar(1); continue; }
+    if (s.z > 1.0) { stars[i] = makeStar(0.3); continue; }
+
+    const persp = 1 / s.z; // 1 (fern) .. 3.3 (nah)
+    let ux = s.bx * (width / 2) * persp;
+    let uy = s.by * (height / 2) * persp;
+    ux += -sm.x * vw * 14 * persp;              // Parallax links/rechts
+    const x = cx + ux * ca - uy * sa;
+    const y = cy + ux * sa + uy * ca;
+
+    const R = vw * 1.3 * s.size * persp * (0.8 + 0.2 * sin(t * 1.6 + s.ph));
+    if (x < -R || x > width + R || y < -R || y > height + R) continue;
+
+    noStroke();
+    fill(255);
+    if (s.kind === 0) {
+      circle(x, y, max(3, R * 0.9));
+    } else if (s.kind === 1) {
+      sparkle(x, y, max(7, R * 2.2), 4, s.rot + fieldRot, 0.16);
+    } else {
+      // Detailstern: grosser 4er + kleiner 4er (45 Grad) + Ring + Kern
+      const big = max(10, R * 3.2);
+      sparkle(x, y, big, 4, s.rot + fieldRot, 0.14);
+      sparkle(x, y, big * 0.6, 4, s.rot + fieldRot + PI / 4, 0.2);
+      noFill();
+      stroke(255);
+      strokeWeight(max(MIN_LINE_PX, vw * LINE_W));
+      circle(x, y, big * 0.7);
+      noStroke();
+      fill(255);
+      circle(x, y, max(3, big * 0.12));
+    }
+  }
 }
 
 function draw() {
-  background(10, TRAIL ? 50 : 255);
+  background(0);
+  const vw = poster.vw;
+  const t = millis() / 1000;
+  const dt = min(deltaTime / 1000, 0.05);
 
-  // Sternenhintergrund (unabhaengig von der Bewegung)
-  drawBackgroundStars();
+  // --- Eingabe: Position -> -1..1, geglaettet ---
+  const tx = dz((poster.posNormal.x - 0.5) * 2);
+  const ty = dz((poster.posNormal.y - 0.5) * 2) * FORWARD_SIGN;
+  sm.x = lerp(sm.x, constrain(tx, -1, 1), SMOOTHING);
+  sm.y = lerp(sm.y, constrain(ty, -1, 1), SMOOTHING);
 
-  // Position und Normalisierung (0..1) von der Maus
-  const trackX = mouseMovedOnce ? mouseX : width / 2;
-  const trackY = mouseMovedOnce ? mouseY : height / 2;
-  const normX = constrain(trackX / width, 0, 1);
-  const normY = constrain(trackY / height, 0, 1);
+  const dotSize = max(4, vw * 1.1);
+  const sw = max(MIN_LINE_PX, vw * LINE_W);
 
-  // --- Bewegungs-Erkennung ---
-  if (prevX === null) { prevX = trackX; prevY = trackY; }
-  const speed = dist(trackX, trackY, prevX, prevY) / poster.vw;
-  prevX = trackX; prevY = trackY;
-  const targetAct = constrain(map(speed, STILL_SPEED, MOVE_SPEED, 0, 1), 0, 1);
-  activity = lerp(activity, targetAct, targetAct > activity ? 0.2 : 0.02);
+  // --- Sternenhimmel mit Tiefe ---
+  if (STAR_STYLE === 'detailed') drawStars(t, dt, vw);
+  else drawClassicStars(t, vw, dotSize);
 
-  // 1. TIEFEN-EFFEKT (Y-Achse)
-  let depthFactor = map(normY, 0, 1, 1.8, 0.6);
-  depthFactor = constrain(depthFactor, 0.4, 2.5);
+  // --- Flower of Life Galaxie ---
+  const zoom = pow(2, sm.y * 0.7);                  // ca. 0.62 .. 1.62
+  const r = vw * CIRCLE_R * zoom;                   // Kreisradius = Gitterabstand
+  const twist = sm.x * 0.1 + sin(t * 0.25) * 0.02;  // Verdrillung pro Ring (Spirale)
+  const rot = t * 0.04 + sm.x * 0.4;
+  const cx = width / 2 + sm.x * vw * 10;
+  const cy = height / 2;
+  const orbitSpeed = 0.4 + sm.x * 1.2;
 
-  // 2. DYNAMISCHER EINFLUSSBEREICH (X-Achse)
-  let distanceFromCenter = abs(normX - 0.5);
-  let dynamicLinkDist = map(distanceFromCenter, 0, 0.5, poster.vw * 8, poster.vw * 35);
-  let dynamicMouseRadius = map(distanceFromCenter, 0, 0.5, poster.vw * 20, poster.vw * 90);
+  for (let k = 0; k <= RINGS; k++) {
+    const ringAng = rot + twist * k;
+    const ca = cos(ringAng), sa = sin(ringAng);
+    const rr = r * (1 + 0.10 * sin(t * 0.9 - k * 0.5)); // Welle nach aussen
+    strokeWeight(sw);
 
-  // Im Stillstand: Linien-Reichweite mindestens MIN_LINK_VW -> immer ein Netz
-  const effLinkDist = lerp(max(dynamicLinkDist, poster.vw * MIN_LINK_VW), dynamicLinkDist, activity);
-  const maxLinks = round(lerp(MIN_LINKS, MAX_LINKS, activity));
-  const coreR = poster.vw * CORE_R_VW;
+    const n = k === 0 ? 1 : 6 * k;
+    for (let idx = 0; idx < n; idx++) {
+      let px = 0, py = 0;
+      if (k > 0) {
+        const i = floor(idx / k), j = idx % k;
+        const a0 = (i * PI) / 3, a1 = ((i + 1) * PI) / 3;
+        px = ((k - j) * cos(a0) + j * cos(a1)) * r;
+        py = ((k - j) * sin(a0) + j * sin(a1)) * r;
+      }
+      // Drehung um das Zentrum
+      const x = cx + px * ca - py * sa;
+      const y = cy + px * sa + py * ca;
 
-  // Partikel aktualisieren und zeichnen
-  let alive = 0;
-  for (let i = particles.length - 1; i >= 0; i--) {
-    let p = particles[i];
+      // ausserhalb des Screens ueberspringen
+      if (x + rr < 0 || x - rr > width || y + rr < 0 || y - rr > height) continue;
 
-    // Ein- und Ausblenden ueber die Groesse (Linien bleiben unveraendert)
-    if (p.dying) {
-      p.k -= 0.04;
-      if (p.k <= 0) { particles.splice(i, 1); continue; }
-    } else {
-      p.k = min(1, p.k + 0.04);
-      alive++;
-    }
+      noFill();
+      stroke(255);
+      circle(x, y, rr * 2);
 
-    let dx = p.x - trackX, dy = p.y - trackY;
-    let d = sqrt(dx * dx + dy * dy);
-    if (d < 0.001) { dx = 1; dy = 0; d = 1; }
-
-    p.x += p.vx * depthFactor;
-    p.y += p.vy * depthFactor;
-
-    // Anziehung nur ausserhalb des Kernradius
-    if (d > coreR * 1.6 && d < dynamicMouseRadius) {
-      let force = map(d, 0, dynamicMouseRadius, 0.0009, 0.0001) * lerp(0.25, 1, activity);
-      p.vx -= dx * force;
-      p.vy -= dy * force;
-    }
-
-    // Kernradius: Punkte werden sanft nach aussen gedrueckt -> kein Haufen
-    if (d < coreR) {
-      const push = (coreR - d) * 0.12;
-      p.x += (dx / d) * push;
-      p.y += (dy / d) * push;
-      const vin = (p.vx * dx + p.vy * dy) / d;   // nach innen gerichtete Geschwindigkeit entfernen
-      if (vin < 0) { p.vx -= vin * dx / d; p.vy -= vin * dy / d; }
-    }
-
-    const sp = mag(p.vx, p.vy);
-    if (sp > 1.5) { p.vx *= 1.5 / sp; p.vy *= 1.5 / sp; }
-
-    // Ausserhalb des Bildes: neu im Bild entstehen lassen
-    if (p.x < -60 || p.x > width + 60 || p.y < -60 || p.y > height + 60) {
-      if (p.dying) { particles.splice(i, 1); continue; }
-      Object.assign(p, spawn(random(width), random(height), 0));
-    }
-
-    let glimmer = p.baseBrightness + sin(frameCount * 0.04 + p.offset) * GLIMMER_AMP;
-    glimmer = constrain(glimmer, 170, 255);
-
-    noStroke();
-    fill(glimmer, 230);
-    let currentSize = p.size * depthFactor * p.k * (1 + sin(frameCount * 0.025 + p.offset) * SIZE_PULSE);
-    circle(p.x, p.y, currentSize);
-  }
-
-  // Verbindungslinien: konstante Staerke, kein Fading
-  const linkCount = new Array(particles.length).fill(0);
-  strokeWeight(LINE_WEIGHT);
-  stroke(255, LINE_ALPHA);
-  for (let i = 0; i < particles.length; i++) {
-    let p = particles[i];
-    for (let j = i + 1; j < particles.length; j++) {
-      if (linkCount[i] >= maxLinks) break;
-      if (linkCount[j] >= maxLinks) continue;
-      let q = particles[j];
-      if (dist(p.x, p.y, q.x, q.y) < effLinkDist) {
-        line(p.x, p.y, q.x, q.y);
-        linkCount[i]++;
-        linkCount[j]++;
+      // kleiner Punkt, der auf dem Kreis kreist (nicht beim Zentrumskreis)
+      if (SHOW_ORBIT_DOTS && k > 0) {
+        const a = t * orbitSpeed + k * 0.7 + idx * 1.3;
+        noStroke();
+        fill(255);
+        circle(x + cos(a) * rr, y + sin(a) * rr, dotSize);
       }
     }
   }
-
-  // Partikelzahl an die Bewegung anpassen
-  const targetCount = round(lerp(MIN_PARTICLES, MAX_PARTICLES, activity));
-  if (frameCount % 3 === 0) {
-    if (alive < targetCount) {
-      if (activity > 0.3) {
-        // bei Bewegung: im Ring um den Bewegungspunkt, nie direkt darauf
-        const ang = random(TWO_PI);
-        const rad = random(coreR * 1.05, coreR * 2.5);
-        particles.push(spawn(trackX + cos(ang) * rad, trackY + sin(ang) * rad, 0));
-      } else {
-        particles.push(spawn(random(width), random(height), 0));
-      }
-    } else if (alive > targetCount + 2) {
-      // zufaelligen Punkt ausblenden
-      const idx = floor(random(particles.length));
-      if (!particles[idx].dying) particles[idx].dying = true;
-    }
-  }
-  if (particles.length > MAX_PARTICLES + 30) particles.shift();
-}
-
-function spawn(x, y, k0) {
-  return {
-    x: x,
-    y: y,
-    vx: random(-0.4, 0.4),
-    vy: random(-0.4, 0.4),
-    size: random(DOT_MIN, DOT_MAX),
-    baseBrightness: random(190, 255),
-    offset: random(100),
-    k: k0,          // 0..1: Ein-/Ausblend-Faktor der Punktgroesse
-    dying: false
-  };
 }

@@ -43,17 +43,17 @@ let num = 24;        // Number of invisible water drops
 let merge = 0;       // How strongly the drops merge (0–1)
 let scaleAmount = 1; // Growth of the drops
 let movement = 0;    // Horizontal movement
-let whirl = 0;       // Strength of the whirlpool (0–1)
+let whirl = 0.25;       // Strength of the whirlpool (0–1)
 
 // Grid settings
-let columns = 70;    // Number of vertical grid columns
+let columns = 65;    // Number of vertical grid columns
 let spacing;         // Distance between grid cells
-let shapeScale = 1;  // Size of geometric shapes relative to the grid
+let shapeScale = 5;  // Size of geometric shapes relative to the grid
 
 // Fluid settings
 let fluidSpeed = 0.0028; // Speed of organic movement
-let whirlRadius = 150;   // Radius of the whirlpool
-let whirlSpeed = 18;    // Rotation speed of the whirlpool
+let whirlRadius = 220;   // Radius of the whirlpool
+let whirlSpeed = 10;    // Rotation speed of the whirlpool
 
 // Edge settings
 // Thresholds determine where the liquid becomes visible.
@@ -369,7 +369,7 @@ function draw() {
       // Calculates the angle of the grid cell relative to the center.
       // Necessary for the rotating spiral distortion.
 
-      let centerAngle = atan2(centerDY, centerDX);
+      let centerAngle = atan2(centerDY, centerDX); //responsible for glitch in whirl, change let armSignal
 
 
       // ORGANIC LIQUID DEFORMATION [NEW]
@@ -444,7 +444,7 @@ function draw() {
       // Creates the impression of a hole in the whirlpool.
 
       let holeFade = constrain(
-        map(centerDistance, 24, 70, 0, 1), 0, 1);
+        map(centerDistance, 28, 90, 0, 1), 0, 1);
 
       field = lerp(field, field * holeFade, whirl * 0.92);
 
@@ -492,9 +492,9 @@ function draw() {
         // Creates rotating bands of light and shadow.
         // These bands make the spiral more visible.
 
-        let armSignal = sin(centerAngle * 3.2
-          - centerDistance * 0.085
-          - time * whirlSpeed * 0.9);
+        let armSignal = sin(centerAngle * 3 //difuse the glitch of the whirl by using integer
+          - centerDistance * 0.05
+          - time * whirlSpeed *1);
 
         // Converts the sine wave from -1...1 into 0...1.
 
@@ -507,7 +507,7 @@ function draw() {
 
         // Adds or subtracts brightness along the spiral.
 
-        light += map(armMask, 0, 1, -0.18, 0.22) * armZone;
+        light += map(armMask, 0, 1, -0.45, 0.28) * armZone; //change to see bigger contrast in the whirl, control black and white space
 
         // Keeps the final brightness between 0 and 1.
 
@@ -558,7 +558,7 @@ function draw() {
         // This prevents shapes from randomly flickering every frame.
 
         let shapeSelection = ((sin(col * 127.1 + row * 311.7)
-          * 43758.5453 % 1 + 1) % 1);
+          * 50000 % 1 + 1) % 1);
 
 
         // IF / ELSE IF / ELSE [CLASS]
@@ -731,7 +731,6 @@ function draw() {
       }
     }
   }
-
 
   // DRAWING ORDER / LAYERING [CLASS CONCEPT]
   // Shapes drawn later appear on top of earlier shapes.
