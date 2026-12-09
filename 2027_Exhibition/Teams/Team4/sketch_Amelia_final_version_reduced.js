@@ -83,11 +83,11 @@ function draw() {
   scaleAmount = lerp(scaleAmount, targetScale, 0.035); // Smooth transition between the current and target size.
 
   // Merging of drops
-  let targetMerge = map(normalizedY, 0.65, 0.75, 0, 1); 
+  let targetMerge = map(normalizedY, 0.65, 0.8, 0, 1); 
   merge = lerp(merge, constrain(targetMerge, 0, 1), 0.025);
 
   // Transition into whirlpool
-  let targetWhirl = map(normalizedY, 0.75, 0.85, 0, 1); // threshold for the whirl
+  let targetWhirl = map(normalizedY, 0.8, 0.9, 0, 1); // threshold for the whirl
   whirl = lerp(whirl, constrain(targetWhirl, 0, 1), 0.025);
   // Whirlpool center
 
