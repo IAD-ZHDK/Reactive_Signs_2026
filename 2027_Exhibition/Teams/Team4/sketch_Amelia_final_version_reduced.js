@@ -44,7 +44,7 @@ function setup() {
   let poolX = [width * 0.15, width * 0.8, width * 0.35, width * 0.85, width * 0.1, width * 0.6];
   let poolY = [height * 0.15, height * 0.25, height * 0.43, height * 0.55, height * 0.78, height * 0.9];
 
-  // Initialize individual drops with random positions
+  // Initialize individual drops with random positions using for loop
   for (let i = 0; i < num; i++) {
     startX[i] = random(40, width - 40);
     startY[i] = random(40, height - 40);
@@ -65,24 +65,22 @@ function draw() {
 
   // Responsive grid
   spacing = width / columns;
-  let rows = ceil(height / spacing);
-  shapeScale = spacing / 12;
-
-  let time = frameCount * fluidSpeed;
-
+  let rows = ceil(height / spacing); //ceil
+  shapeScale = spacing / 12; //shapeScale adjusts the shape sizes to the grid 
+  let time = frameCount * fluidSpeed; // multiplying with fluidSpeed slows down the animation 
+ 
   // Camera tracking
   const trackedX = poster.position.x;
   let normalizedY = constrain(poster.posNormal.y, 0, 1); //direction of y-axis (1- for whirl at the front)
 
   // Horizontal movement
-  let targetMovement = map(constrain(trackedX, 0, width), 0, width, -width * 0.35, width * 0.35);
-
-  movement = lerp(movement, targetMovement, 0.035);
+  let targetMovement = map(constrain(trackedX, 0, width), 0, width, -width * 0.35, width * 0.35);  // map() converts the tracked X position into a horizontal offset.
+  movement = lerp(movement, targetMovement, 0.035); //lerp() gradually approaches the target value, preventing abrupt movements when tracking position changes
 
   // Growth of individual drops
-  let growth = pow(normalizedY, 2.8);
+  let growth = pow(normalizedY, 2.8); //pow() influences the growth, slowly at first and faster towards the end 
   let targetScale = map(growth, 0, 1, 0.5, 2.8);
-  scaleAmount = lerp(scaleAmount, targetScale, 0.035);
+  scaleAmount = lerp(scaleAmount, targetScale, 0.035); // Smooth transition between the current and target size.
 
   // Merging of drops
   let targetMerge = map(normalizedY, 0.6, 0.65, 0, 1);
@@ -91,8 +89,8 @@ function draw() {
   // Transition into whirlpool
   let targetWhirl = map(normalizedY, 0.65, 0.7, 0, 1); // threshold for the whirl
   whirl = lerp(whirl, constrain(targetWhirl, 0, 1), 0.025);
-
   // Whirlpool center
+  
   let whirlX = width / 2 + movement * 0.5 + sin(time * 2) * 45 * whirl;
   let whirlY = height * 0.5 + cos(time * 1.5) * 65 * whirl;
 
@@ -101,25 +99,19 @@ function draw() {
 
   // Movement of individual drops
   for (let i = 0; i < num; i++) {
-
     let driftX = map(noise(startX[i] * 0.003, startY[i] * 0.003, time), 0, 1, -140, 140); //reduce autonomous movement (noise)
     let driftY = map(noise(startX[i] * 0.003 + 500, startY[i] * 0.003, time), 0, 1, -160, 160);
-
     let freeX = lerp(startX[i], targetX[i], merge) + movement + driftX;      
     let freeY = lerp(startY[i], targetY[i], merge) + driftY;
 
     // Whirlpool rotation
     let progress = i / (num - 1);
-
     let angle = progress * TWO_PI * 2.8 + time * whirlSpeed + noise(i * 0.25, time) * 1.2;
-
     let spiralRadius = map(progress, 0, 1, 20, whirlRadius);
-
     spiralRadius += map(noise(i * 0.3, time * 0.8), 0, 1, -30, 30);
 
     let spiralX = whirlX + cos(angle) * spiralRadius;
     let spiralY = whirlY + sin(angle) * spiralRadius * 1.15;
-
     currentX[i] = lerp(freeX, spiralX, whirl);
     currentY[i] = lerp(freeY, spiralY, whirl);
   }
