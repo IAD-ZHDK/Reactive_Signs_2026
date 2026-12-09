@@ -83,14 +83,14 @@ function draw() {
   scaleAmount = lerp(scaleAmount, targetScale, 0.035); // Smooth transition between the current and target size.
 
   // Merging of drops
-  let targetMerge = map(normalizedY, 0.6, 0.65, 0, 1);
+  let targetMerge = map(normalizedY, 0.65, 0.8, 0, 1);
   merge = lerp(merge, constrain(targetMerge, 0, 1), 0.025);
 
   // Transition into whirlpool
-  let targetWhirl = map(normalizedY, 0.65, 0.7, 0, 1); // threshold for the whirl
+  let targetWhirl = map(normalizedY, 0.8, 0.9, 0, 1); // threshold for the whirl
   whirl = lerp(whirl, constrain(targetWhirl, 0, 1), 0.025);
   // Whirlpool center
-  
+
   let whirlX = width / 2 + movement * 0.5 + sin(time * 2) * 45 * whirl;
   let whirlY = height * 0.5 + cos(time * 1.5) * 65 * whirl;
 
@@ -186,7 +186,7 @@ let localScale = lerp(scaleAmount * mergeScale, scaleAmount * 0.85, whirl);n */
         let armMask = map(armSignal, -1, 1, 0, 1);
         let armZone = constrain(map(centerDistance, 45, whirlRadius * 1.8, 1, 0), 0, 1) * whirl;
 
-        light += map(armMask, 0, 1, -0.40, 0.25) * armZone; //contrast within whirl
+        light += map(armMask, 0, 1, -0.35, 0.25) * armZone; //contrast within whirl
         light = constrain(light, 0, 1);
 
         // Shape sizes
