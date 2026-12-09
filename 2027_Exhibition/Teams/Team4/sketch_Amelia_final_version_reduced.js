@@ -83,7 +83,7 @@ function draw() {
   scaleAmount = lerp(scaleAmount, targetScale, 0.035); // Smooth transition between the current and target size.
 
   // Merging of drops
-  let targetMerge = map(normalizedY, 0.65, 0.8, 0, 1);
+  let targetMerge = map(normalizedY, 0.65, 0.8, 0, 1); 
   merge = lerp(merge, constrain(targetMerge, 0, 1), 0.025);
 
   // Transition into whirlpool
@@ -116,12 +116,12 @@ function draw() {
     currentY[i] = lerp(freeY, spiralY, whirl);
   }
 
-  // Scale of liquid drops
-let localScale = lerp(scaleAmount, 2.8, whirl);
+  /* Scale of liquid drops -> whirl screen fills out faster
+let localScale = lerp(scaleAmount, 2.8, whirl); */
 
-/*changes made:  
+//code lines from previous code:  
 let mergeScale = lerp(1, 0.8, merge);
-let localScale = lerp(scaleAmount * mergeScale, scaleAmount * 0.85, whirl);n */
+let localScale = lerp(scaleAmount * mergeScale, scaleAmount * 0.85, whirl);n 
 
   // Regular grid
   for (let col = 0; col < columns; col++) {
