@@ -131,6 +131,7 @@ const CROWD_PULL = 0.8;
 const ATTACK_LEAN = 0.7;
 const ATTACK_GLOW = 0.2;
 const SPARK = 0.7;
+const ATTACK_SHOW = 0.25;
 
 const INVERT = true;
 const INVERT_FROM = 0.82;
@@ -184,7 +185,7 @@ const FORE_SIZE = [1.1, 1.7];
 const FORE_Z = [-0.45, -0.2];
 const FORE_ALPHA = 0.32;
 const FORE_FLOW = 0.008;
-const PARALLAX = 1.16;
+const PARALLAX = 1.16; 
 const FOCUS_Z = 0.4;
 const Z_DRIFT = 0.18;
 const Z_DRIFT_SPEED = 0.02;
@@ -977,7 +978,8 @@ function drawAttack() {
     image(haloImg, space.x - r, height - space.ry * 0.55 - r, r * 2, r * 2);
     calls++;
   }
-  const n = Math.max(0, (attack - 0.08) / 0.92) * ATTACKERS;
+  const n = Math.max(0, (attack - ATTACK_SHOW) / (1 - ATTACK_SHOW)) * ATTACKERS;
+  const show = ease(constrain((attack - ATTACK_SHOW) / 0.25, 0, 1));
   const cy = height - space.ry * 0.5;
   for (let i = 0; i < attackers.length; i++) {
     const A = attackers[i], on = i < n;
@@ -1006,7 +1008,7 @@ function drawAttack() {
     A.x += A.vx * DT + j * wob(A.seed, T * 9); A.y += A.vy * DT + j * wob(A.seed + 4, T * 9);
     const speed = Math.hypot(A.vx, A.vy), ang = Math.atan2(A.vy, A.vx);
     A.rot += DT * (2 + speed / width * 6) * (A.seed % 2 < 1 ? 1 : -1);
-    const al = A.a * level * SMALL_LEVEL * (0.8 + 0.4 * (A.mode === 0 ? 1 : 0)) * (1 - echoAmt * 0.75);
+    const al = A.a * show * level * SMALL_LEVEL * (0.8 + 0.4 * (A.mode === 0 ? 1 : 0)) * (1 - echoAmt * 0.75);
 
     const tl = Math.min(width * 0.12, speed * 0.07);
     if (tl > 4) {
