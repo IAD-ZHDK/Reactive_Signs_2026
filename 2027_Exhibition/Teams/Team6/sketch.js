@@ -1,3 +1,6 @@
+// ZHdK – Reactive Signs 2026 — "Symbiotic Disarray"
+// Development: Wig Abhivir, Schori Robert
+
 const CONFIG = {
   seed: 1907,
 
@@ -8,8 +11,7 @@ const CONFIG = {
     roomRangeY: [0.06, 0.94],
     observationEdge: 0.18,
     invasionEdge: 0.92,
-    sideDeadZone: 0.10,
-    usePosterDepth: true
+    sideDeadZone: 0.10
   },
 
   tracking: {
@@ -442,7 +444,6 @@ let frameIndex = 0;
 let eventBudget = 0;
 let churnTimer = 5;
 let hudElement = null;
-let mouseSeen = false;
 
 const state = {
   proximity: 0,
@@ -575,33 +576,20 @@ function resetWorld() {
 
 function readTracker() {
   const T = CONFIG.tracking;
-  const lib = typeof poster !== 'undefined' ? poster : null;
-  let nx = NaN;
-  let ny = NaN;
-  let source = '';
-
-  if (lib && lib.posNormal) {
-    nx = Number(lib.posNormal.x);
-    ny = Number(lib.posNormal.y);
-    source = 'poster.posNormal';
-  }
-  if ((!isFinite(nx) || !isFinite(ny)) && lib && lib.position) {
-    nx = Number(lib.position.x) / width;
-    ny = Number(lib.position.y) / height;
-    source = 'poster.position';
+  const hasPosition = typeof poster !== 'undefined' && poster && poster.position;
+  if (!hasPosition) {
+    visitor.source = 'no poster library';
+    return { nx: visitor.rawX, ny: visitor.rawY, ok: false };
   }
 
-  if (source) {
-    const inRange = (v) => v >= -T.validMargin && v <= 1 + T.validMargin;
-    let ok = isFinite(nx) && isFinite(ny) && inRange(nx) && inRange(ny);
-    if (ok && T.zeroIsLost && nx === 0 && ny === 0) ok = false;
-    visitor.source = ok ? source : `${source} (lost)`;
-    return { nx: ok ? nx : visitor.rawX, ny: ok ? ny : visitor.rawY, ok, fromPoster: true };
-  }
+  const nx = Number(poster.position.x) / width;
+  const ny = Number(poster.position.y) / height;
+  const inRange = (v) => v >= -T.validMargin && v <= 1 + T.validMargin;
+  let ok = isFinite(nx) && isFinite(ny) && inRange(nx) && inRange(ny);
+  if (ok && T.zeroIsLost && nx === 0 && ny === 0) ok = false;
 
-  const mouseInside = mouseSeen && mouseX >= 0 && mouseX <= width && mouseY >= 0 && mouseY <= height;
-  visitor.source = 'mouse (no poster library)';
-  return { nx: mouseX / width, ny: mouseY / height, ok: mouseInside, fromPoster: false };
+  visitor.source = ok ? 'poster.position' : 'poster.position (lost)';
+  return { nx: ok ? nx : visitor.rawX, ny: ok ? ny : visitor.rawY, ok };
 }
 
 function toRoomSpace(nx, ny) {
@@ -625,7 +613,7 @@ function updateVisitor(dt) {
   if (!visitor.detected) return;
 
   updateMotion(room, dt);
-  updateTargets(reading.fromPoster);
+  updateTargets();
 }
 
 function updatePresence(ok, room, now, dt) {
@@ -693,14 +681,11 @@ function updateMotion(room, dt) {
   }
 }
 
-function updateTargets(fromPoster) {
+function updateTargets() {
   const M = CONFIG.mapping;
   const T = CONFIG.tracking;
 
-  const usePosterDepth = M.usePosterDepth && fromPoster && typeof poster.depth === 'number';
-  visitor.proximityTarget = usePosterDepth
-    ? clamp01(poster.depth)
-    : smoothStep(M.observationEdge, M.invasionEdge, visitor.near);
+  visitor.proximityTarget = smoothStep(M.observationEdge, M.invasionEdge, visitor.near);
 
   const side = (visitor.x - 0.5) * 2;
   const sideBias = 0.5 + 0.5 * (smoothStep(M.sideDeadZone, 1, side) - smoothStep(M.sideDeadZone, 1, -side));
@@ -1348,16 +1333,8 @@ function updateHud() {
   hudElement.html([
     visitor.present ? 'visitor' : 'idle',
     `source ${visitor.source}`,
-    `posNormal ${nf(visitor.rawX, 1, 3)}  ${nf(visitor.rawY, 1, 3)}`,
+    `position ${nf(visitor.rawX * width, 1, 0)}  ${nf(visitor.rawY * height, 1, 0)}  (${nf(visitor.rawX, 1, 3)}  ${nf(visitor.rawY, 1, 3)})`,
     `near ${nf(visitor.roomNear, 1, 2)}  prox ${nf(state.proximity, 1, 2)}  chaos ${nf(state.chaos, 1, 2)}`,
     `cells ${liveCount()}  fps ${nf(frameRate(), 2, 0)}`
   ].join('\n'));
-}
-
-function mouseMoved() {
-  mouseSeen = true;
-}
-
-function mouseDragged() {
-  mouseSeen = true;
 }
