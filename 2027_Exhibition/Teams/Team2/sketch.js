@@ -132,7 +132,7 @@ const SPARK = 0.7;
 const ATTACK_SHOW = 0.25;
 
 const INVERT = true;
-const INVERT_FROM = 0.96;
+const INVERT_FROM = 0.95;
 const INVERT_MAX = 0.7;
 const FLICKER_MIN = 0.34;
 const SOS = true;
@@ -992,7 +992,7 @@ function drawAttack() {
 }
 
 function updateInvert() {
-  const p = INVERT ? ease(constrain((poster.posNormal.y - INVERT_FROM) / (1 - INVERT_FROM), 0, 1)) * (1 - stand) : 0;
+  const p = INVERT ? ease(constrain((person.near - INVERT_FROM) / (1 - INVERT_FROM), 0, 1)) * (1 - stand) : 0;
   invAmt = lerp(invAmt, p, 0.05);
   if (SOFT) {
     let target = 0;
@@ -1106,3 +1106,4 @@ function drawHud() {
   }
   endShape();
 }
+
