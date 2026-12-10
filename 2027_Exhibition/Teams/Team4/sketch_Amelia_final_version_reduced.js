@@ -73,7 +73,7 @@ function draw() {
   let normalizedY = constrain(1- poster.posNormal.y, 0, 1); //direction of y-axis (1- for whirl at the front)
 
   // Horizontal movement
-  let targetMovement = map(constrain(trackedX, 0, width), 0, width, -width * 0.35, width * 0.35); 
+  let targetMovement = map(constrain(trackedX, 0, width), 0, width, width * 0.35, - width * 0.35); 
   movement = lerp(movement, targetMovement, 0.035); //lerp() gradually approaches the target value, preventing abrupt movements when tracking position changes
 
   // Growth of individual drops
