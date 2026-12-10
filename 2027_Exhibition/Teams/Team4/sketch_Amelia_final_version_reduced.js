@@ -1,9 +1,9 @@
-// Reactive Signs 2026 — write your poster here.
-// Amelia's poster variant FINALLY
-// Available from the poster library:
-//   poster.position.x / .y   tracked position (mouse fallback), in pixels
-//   poster.posNormal.x / .y  same, normalised 0..1
-//   poster.vw / poster.vh    1% of viewport width / height
+/* New functions:
+lerp(): calculates a value between two values based on a given amount (0–1). 
+ceil(): rounds a number to the next largest integer
+pwo(): raises a number to a given exponenet. Creates nonlinear growth (** raises a number to a given power, for example)
+sqrt(): calculates square root of a number. Calculate the distance between each grid cell and the center of the whirlpool
+*/
 
 let startX = [];
 let startY = [];
@@ -50,7 +50,6 @@ function setup() {
     startY[i] = random(40, height - 40);
 
     // Modulo distributes the 24 drops among the 6 pools.
-    // After the last pool, the sequence starts again.
     let group = i % poolX.length;
     targetX[i] = poolX[group] + random(-120, 120);
     targetY[i] = poolY[group] + random(-100, 100);
@@ -65,22 +64,22 @@ function draw() {
 
   // Responsive grid
   spacing = width / columns;
-  let rows = ceil(height / spacing); //ceil
-  shapeScale = spacing / 12; //shapeScale adjusts the shape sizes to the grid 
-  let time = frameCount * fluidSpeed; // multiplying with fluidSpeed slows down the animation 
+  let rows = ceil(height / spacing); 
+  shapeScale = spacing / 12; 
+  let time = frameCount * fluidSpeed; 
  
   // Camera tracking
   const trackedX = poster.position.x;
-  let normalizedY = constrain(poster.posNormal.y, 0, 1); //direction of y-axis (1- for whirl at the front)
+  let normalizedY = constrain(1- poster.posNormal.y, 0, 1); //direction of y-axis (1- for whirl at the front)
 
   // Horizontal movement
-  let targetMovement = map(constrain(trackedX, 0, width), 0, width, -width * 0.35, width * 0.35);  // map() converts the tracked X position into a horizontal offset.
+  let targetMovement = map(constrain(trackedX, 0, width), 0, width, -width * 0.35, width * 0.35); 
   movement = lerp(movement, targetMovement, 0.035); //lerp() gradually approaches the target value, preventing abrupt movements when tracking position changes
 
   // Growth of individual drops
   let growth = pow(normalizedY, 2); //pow() influences the growth, slowly at first and faster towards the end, the lower the number the more exponantial is the growth
   let targetScale = map(growth, 0, 1, 0.5, 2.8);
-  scaleAmount = lerp(scaleAmount, targetScale, 0.035); // Smooth transition between the current and target size.
+  scaleAmount = lerp(scaleAmount, targetScale, 0.035); 
 
   // Merging of drops
   let targetMerge = map(normalizedY, 0.65, 0.75, 0, 1); 
@@ -89,11 +88,12 @@ function draw() {
   // Transition into whirlpool
   let targetWhirl = map(normalizedY, 0.75, 0.85, 0, 1); // threshold for the whirl
   whirl = lerp(whirl, constrain(targetWhirl, 0, 1), 0.025);
+ 
   // Whirlpool center
-
-  let whirlX = width / 2 + movement * 0.5 + sin(time * 2) * 45 * whirl;
+  let whirlX = width / 2 + movement * 0.5 + sin(time * 2) * 45 * whirl; // sin() and cos() add a small autonomous movement.
   let whirlY = height * 0.5 + cos(time * 1.5) * 65 * whirl;
 
+  //Store positions fo the drops in arrays for the grid calculations
   let currentX = [];
   let currentY = [];
 
@@ -105,7 +105,7 @@ function draw() {
     let freeY = lerp(startY[i], targetY[i], merge) + driftY;
 
     // Whirlpool rotation
-    let progress = i / (num - 1);
+    let progress = i / (num - 1); //distibutes the drops from the center to the outside
     let angle = progress * TWO_PI * 1.8 + time * whirlSpeed + noise(i * 0.25, time) * 1.2;
     let spiralRadius = map(progress, 0, 1, 20, whirlRadius);
     spiralRadius += map(noise(i * 0.3, time * 0.8), 0, 1, -30, 30);
@@ -119,7 +119,7 @@ function draw() {
 //Scale of liquid drops -> whirl screen fills out faster
 let localScale = lerp(scaleAmount, 2.8, whirl); 
 
-/*code lines from previous code:  
+/*code lines from previous code(delete in final version):  
 let mergeScale = lerp(1, 0.8, merge);
 let localScale = lerp(scaleAmount * mergeScale, scaleAmount * 0.85, whirl);*/ 
 
@@ -127,7 +127,7 @@ let localScale = lerp(scaleAmount * mergeScale, scaleAmount * 0.85, whirl);*/
   for (let col = 0; col < columns; col++) {
     for (let row = 0; row < rows; row++) {
 
-      // Center of each grid cell
+      // Calculate center of each grid cell
       let x = col * spacing + spacing / 2;
       let y = row * spacing + spacing / 2;
 
@@ -137,8 +137,8 @@ let localScale = lerp(scaleAmount * mergeScale, scaleAmount * 0.85, whirl);*/
       let centerDX = x - whirlX;
       let centerDY = y - whirlY;
 
-      let centerDistance = sqrt(centerDX ** 2 + centerDY ** 2);
-      let centerAngle = atan2(centerDY, centerDX);
+      let centerDistance = sqrt(centerDX ** 2 + centerDY ** 2); // Pythagorean theorem calculates the direct distance.
+      let centerAngle = atan2(centerDY, centerDX); //atan2() calculates the direction from the center to the cell
 
       // Organic liquid deformation
       let waveX = x + map(noise(x * 0.006, y * 0.006, time), 0, 1, -28, 28);
@@ -149,7 +149,7 @@ let localScale = lerp(scaleAmount * mergeScale, scaleAmount * 0.85, whirl);*/
 
       // Whirlpool distortion
       let twist = map(constrain(centerDistance, 0, 300), 0, 300, 2.2, 0) * whirl;
-      let twistedX = whirlX + cos(centerAngle + twist) * centerDistance;
+      let twistedX = whirlX + cos(centerAngle + twist) * centerDistance; //sine and cosine waves create flowing deformation
       let twistedY = whirlY + sin(centerAngle + twist) * centerDistance;
 
       waveX = lerp(waveX, twistedX, whirl * 0.82);
@@ -160,7 +160,7 @@ let localScale = lerp(scaleAmount * mergeScale, scaleAmount * 0.85, whirl);*/
         let dx = waveX - currentX[i];
         let dy = waveY - currentY[i];
         let r = radius[i] * localScale;
-        let influence = r ** 2 / (dx * dx + dy * dy + 1);
+        let influence = r ** 2 / (dx * dx + dy * dy + 1); //adding 1 prevents devision by 0
         field += influence ** 2;
       }
 
