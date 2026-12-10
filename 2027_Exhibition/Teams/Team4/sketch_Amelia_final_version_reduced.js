@@ -5,6 +5,13 @@ pwo(): raises a number to a given exponenet. Creates nonlinear growth (** raises
 sqrt(): calculates square root of a number. Calculate the distance between each grid cell and the center of the whirlpool
 */
 
+/*X-axis movement: 
+const trackedX = poster.position.x;
+OR
+let targetMovement = map(constrain(trackedX, 0, width), 0, width, - width * 0.35, width * 0.35);
+/Y-axis movment: 
+let normalizedY = constrain(1- poster.posNormal.y, 0, 1);*/
+
 let startX = [];
 let startY = [];
 let targetX = [];
@@ -69,11 +76,11 @@ function draw() {
   let time = frameCount * fluidSpeed; 
  
   // Camera tracking
-  const trackedX = poster.position.x;
+  const trackedX = width - poster.position.x; //changes in X-axis with camera setting
   let normalizedY = constrain(1- poster.posNormal.y, 0, 1); //direction of y-axis (1- for whirl at the front)
 
   // Horizontal movement
-  let targetMovement = map(constrain(trackedX, 0, width), 0, width, width * 0.35, - width * 0.35); 
+  let targetMovement = map(constrain(trackedX, 0, width), 0, width, - width * 0.35, width * 0.35); //change direction X-axis, map(constrain(trackedX, 0, width), 0, width, width * 0.35, - width * 0.35)
   movement = lerp(movement, targetMovement, 0.035); //lerp() gradually approaches the target value, preventing abrupt movements when tracking position changes
 
   // Growth of individual drops

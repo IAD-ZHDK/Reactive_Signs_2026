@@ -36,7 +36,6 @@ const SWAY_WILD = 3.2;
 const SWAY_SPEED = [0.12, 0.45];
 const YAW_SPEED = 0.07;
 const YAW_WILD = 1.0;
-
 const YAW_FOLLOW = 2.6;
 const YAW_FOLLOW_NEAR = 0.35;
 const YAW_FOLLOW_SMOOTH = 1.0;
@@ -114,7 +113,6 @@ const DREH_SWAY = 0.3;
 const DREH_SWAY_TIME = 22;
 const DREH_TILT = 0.06;
 const DREH_FLOAT = 0.012;
-
 const DREH_ORBIT = 0.12;
 const DREH_ORBIT_CORE = 0.25;
 const DREH_LEAN = 0.25;
@@ -137,13 +135,14 @@ const INVERT = true;
 const INVERT_FROM = 0.82;
 const INVERT_MAX = 0.7;
 const FLICKER_MIN = 0.34;
-
 const SOS = true;
 const SOS_UNIT = 0.34;
-
 const SOS_FROM = 0.15;
-
 const SOS_PATTERN = [1, 1,   1, 1,   3, 3];
+const SOFT = true;
+const SOFT_FADE = 1.2;
+const SOFT_HOLD = 2;
+const SOFT_NORMAL = 0.8;
 
 const ECHO = true;
 const ECHO_WILD = 0.35;
@@ -185,7 +184,7 @@ const FORE_SIZE = [1.1, 1.7];
 const FORE_Z = [-0.45, -0.2];
 const FORE_ALPHA = 0.32;
 const FORE_FLOW = 0.008;
-const PARALLAX = 1.16; 
+const PARALLAX = 1.16;
 const FOCUS_Z = 0.4;
 const Z_DRIFT = 0.18;
 const Z_DRIFT_SPEED = 0.02;
@@ -201,7 +200,6 @@ const SHOW_HUD = false;
 const ATLAS_COLS = 4, CELL_W = 256, CELL_H = 48, STROKE_COUNT = 73;
 const STROKE_END = [1.0,0.91,0.97,0.85,0.75,0.7,0.69,0.67,0.6,0.59,0.59,0.52,0.5,0.48,0.48,0.48,0.46,0.45,0.41,0.4,0.38,0.38,0.34,0.35,0.34,0.33,0.33,0.33,0.33,0.33,0.33,0.3,0.29,0.29,0.3,0.29,0.29,0.29,0.28,0.28,0.27,0.26,0.26,0.24,0.24,0.24,0.23,0.23,0.22,0.22,0.22,0.21,0.22,0.21,0.21,0.2,0.2,0.2,0.2,0.2,0.19,0.19,0.2,0.19,0.2,0.18,0.18,0.18,0.18,0.18,0.18,0.18,0.18];
 const STROKE_Y = [[7,40],[0,48],[10,38],[13,34],[14,33],[8,40],[6,42],[12,36],[4,43],[15,32],[5,42],[2,46],[15,33],[6,42],[8,40],[13,34],[13,35],[16,32],[7,41],[14,33],[13,34],[16,32],[14,34],[15,33],[13,35],[17,30],[19,29],[16,32],[16,32],[16,31],[14,33],[16,31],[16,31],[17,30],[15,32],[16,31],[17,31],[16,31],[18,29],[16,32],[15,32],[18,30],[18,30],[17,31],[18,30],[16,32],[13,34],[15,33],[17,30],[17,31],[17,30],[16,31],[15,33],[13,34],[16,32],[17,31],[18,30],[16,31],[15,32],[15,33],[18,30],[18,30],[16,31],[15,32],[18,29],[17,30],[18,29],[17,31],[17,31],[17,30],[19,29],[19,29],[16,32]];
-
 const LONG_SPRITES = [0, 3, 4, 7, 9, 12, 15, 16, 17, 19, 20, 21, 23, 24, 25, 27, 28, 29, 30, 31, 33, 35];
 
 let atlas = null, glow = null, haloImg = null;
@@ -211,9 +209,8 @@ let wild = 0, calm = 0, level = 1;
 let lastMove = 0, stillFor = 0, prevX = 0, prevY = 0;
 let T = 0, DT = 0, seedAcc = 0, swarmAcc = 0, slowT = 0, hairT = 0;
 let attack = 0;
-let inv = false, invAmt = 0, invNext = 0, sosT = 0, standOn = false;
+let inv = false, invAmt = 0, invNext = 0, sosT = 0, standOn = false, invV = 0, softT = 0;
 let attackers = [], sparks = [], fb = null, fbValid = false, echoAmt = 0;
-
 let stand = 0, viewX = 0.5, drehTilt = 0, drehT = 0;
 let calls = 0, jsMs = 0, fpsSmooth = 60, bakeMs = 0, liveCount = 0;
 let ctx, PD;
@@ -239,13 +236,11 @@ async function setup() {
 function ease(x) { return x * x * (3 - 2 * x); }
 function wob(seed, t) { return (noise(seed, t) - 0.5) * 2; }
 function wrapM(v, m) { const s = 1 + 2 * m; return (((v + m) % s) + s) % s - m; }
-
 function shade(x, y, z) {
   const l = x * LX + y * LY + z * LZ;
   return SHADE_DARK + (SHADE_BRIGHT - SHADE_DARK) * Math.pow((l + 1) / 2, LIGHT_POW);
 }
 function strokeVar() { return random() < HIGHLIGHT ? random(1.5, 1.9) : random(STROKE_VAR[0], STROKE_VAR[1]); }
-
 function rotMat(yaw, pitch, roll) {
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
   const a = [cy, 0, sy], b = [sp * sy, cp, -sp * cy], c = [-cp * sy, sp, cp * cy];
@@ -258,7 +253,6 @@ function rot3(M, v) {
 }
 
 function target(g) { return g || window; }
-
 function setAlpha(g, a) { (g ? g.drawingContext : ctx).globalAlpha = Math.min(1, a); }
 
 function stroke1(g, k, ox, oy, x, y, a, len, sprite, flip, alpha, thick = 1) {
@@ -352,13 +346,11 @@ function layout() {
       dx: 0, dy: 0, cx: 0, cy: 0, z: 0,
     });
   }
-
   for (let d of dands) if (d.deep) {
     const e = 1 + PERSP_POS * d.dz;
     d.x = 0.5 + (d.x - 0.5) * e; d.y = VP_Y + (d.y - VP_Y) * e;
   }
 }
-
 function depthScale(z) { return z >= 0 ? DEPTH_NEAR / (1 + DEPTH_K * z) : DEPTH_NEAR * (1 - z * 1.5); }
 function depthBright(z) { return z >= 0 ? Math.exp(-FOG * z) : 1; }
 
@@ -374,7 +366,6 @@ function bakeForm(nHairs, size, nLive, big) {
     const e = STROKE_END[sp], len = vis / e, span = STROKE_Y[sp][1] - STROKE_Y[sp][0];
     return [x, y, a, len, sp, random([-1, 1]), b, px / (len * span / CELL_W), seed];
   };
-
   const chain = (ang0, r0, total, curl, wave, ph, b, seed, curlK = 1, lenK = 1) => {
     let segs = constrain(round(total / SEG), 2, 7);
     let out = [], x = cos(ang0) * r0, y = sin(ang0) * r0, a = ang0;
@@ -392,12 +383,10 @@ function bakeForm(nHairs, size, nLive, big) {
     let fr = sqrt(1 - z * z);
     let fore = max(fr, 0.12) * 1.25, persp = 1 + z * PERSPECTIVE;
     let lit = shade(fr * cos(ang), fr * sin(ang), z) * strokeVar();
-
     let b = base * 1.05 * ease(constrain((fr - 0.15) / 0.25, 0, 1)) * lit;
     let bd = b * lerp(DEPTH_DIM, 1.35, (z + 1) / 2) / 1.05;
     let seed = random(1000);
     if (random() >= LONG_SHARE) {
-
       let r0 = pow(random(), CORE_POW) * C * fore * persp;
       let a = ang + random(-1, 1) * CORE_SWIRL;
       let sp = floor(random(STROKE_COUNT));
@@ -406,11 +395,9 @@ function bakeForm(nHairs, size, nLive, big) {
       if (z >= 0) { let e2 = e.slice(); e2[2] += random(-1, 1) * VARIANT * 2; E.v.push(e2); }
       continue;
     }
-
     let r0 = random(0.55, 1.0) * C, total = L * random(0.45, 1.25);
     let curl = random(-1, 1) * CURL, wave = random(0.2, 0.5), ph = random(TWO_PI);
     if (live.length < nLive && z > -0.7 && random() < LIVE_PICK) {
-
       let tot = total * 1.1, segs = constrain(round(tot / SEG), 2, LIVE_SEGS);
       let dx = fr * cos(ang), dy = fr * sin(ang);
       let qx = -dy, qy = dx, qn = Math.hypot(qx, qy);
@@ -453,7 +440,6 @@ function blurCopy(ly, px, res) {
   const pad = Math.ceil(px * 3 * k);
   const g = newCanvas(ly.c.width * k + pad * 2, ly.c.height * k + pad * 2);
   g.blendMode(BLEND);
-
   g.drawingContext.filter = `blur(${(px * k).toFixed(2)}px)`;
   g.image(ly.c, pad, pad, ly.c.width * k, ly.c.height * k);
   g.drawingContext.filter = 'none';
@@ -506,7 +492,6 @@ function draw() {
 
   let wT = ease(constrain((person.near - CALM_UNTIL) / (WILD_FROM - CALM_UNTIL), 0, 1));
   wild = lerp(wild, wT * (1 - stand), 0.03);
-
   attack = lerp(attack, ease(constrain((person.near - ATTACK_FROM) / (ATTACK_FULL - ATTACK_FROM), 0, 1)) * (1 - stand), 0.04);
   updateInvert();
   let cT = ease(constrain((SILENCE_START - person.near) / (SILENCE_START - SILENCE_FULL), 0, 1));
@@ -518,7 +503,6 @@ function draw() {
   level = lerp(BASE_LEVEL, WILD_LEVEL, wild);
 
   for (let d of dands) {
-
     let z;
     if (d.fore) z = d.dz + 0.06 * wob(d.drift + 11, slowT * Z_DRIFT_SPEED);
     else {
@@ -528,7 +512,6 @@ function draw() {
     }
     d.z = z;
     let near = 1 - z;
-
     let fx, fy;
     if (d.fore) {
       d.flow += DT * FORE_FLOW * d.flowV * lerp(1, CALM_SLOW, calm) * (1 + wild);
@@ -542,12 +525,10 @@ function draw() {
       fx = d.x + 0.012 * wob(d.drift, slowT * 0.03);
       fy = d.y + 0.006 * wob(d.drift + 3, slowT * 0.03);
     }
-
     let zoom = (1 + ZOOM_NEAR * ease(person.near) * Math.max(0, near)) / (1 + PERSP_POS * Math.max(0, z));
     let bx = 0.5 + (fx - 0.5) * zoom + (viewX - 0.5) * PARALLAX * (Math.min(z, 1.5) - FOCUS_Z) * 2;
     let by = VP_Y + (fy - VP_Y) * zoom;
     if (stand > 0.002 || d.orbA) [bx, by] = standPos(d, bx, by, z);
-
     d.sh += DT * DANCE_SPEED * d.shakeF * (0.3 + wild);
     d.burst = Math.pow(Math.max(0, wob(d.seed + 90, T * 0.4)), 3) * SHAKE_BURST;
     d.pp += DT * TWO_PI * d.pulseF * (0.4 + 0.6 * wild);
@@ -557,23 +538,19 @@ function draw() {
     let y = by * height + jit * wob(d.seed + 50, d.sh * 0.7);
     let breath = d.big ? 1 + calm * BREATH * sin(slowT * 0.4 + d.rs) : 1;
     d.drawScale = d.scale * depthScale(z) * (d.front ? 1 + calm * CALM_GROW : 1) * breath * (1 + PULSE * (d.beat - 0.2 * wild));
-
     let spinK = lerp(YAW_SPEED, YAW_WILD, wild) * lerp(1, CALM_SLOW, calm) * (d.deep ? 0.6 : 1);
     d.yaw += DT * stand * DREH_YAW * (d.deep ? 0.6 : 1);
     d.yaw += DT * d.spin * spinK;
-
     let fT = (viewX - 0.5) * YAW_FOLLOW * lerp(YAW_FOLLOW_NEAR, 1, 1 - wild) / (1 + 0.5 * Math.max(0, z));
     d.follow = (d.follow ?? fT) + (fT - (d.follow ?? fT)) * (1 - Math.exp(-DT / YAW_FOLLOW_SMOOTH));
     d.rot = d.rot0 + ROLL * wob(d.rs + 7, slowT * 0.03);
     if (d.tumble) d.pitchT += DT * d.tumbleV * lerp(1, CALM_SLOW, calm) * (1 + wild * 1.5);
     if (d.fore) {
-
       d.cx = x; d.cy = y;
       d.level = lerp(1, 0.5, calm);
       continue;
     }
     if (d.crowd) {
-
       if (attack > 0.01) {
         const q = personNear(x, y), D = Math.hypot(q[0] - x, q[1] - y);
         const f = attack * CROWD_PULL * Math.exp(-D / (width * 0.5)) * (0.55 + 0.45 * wob(d.seed + 200, T * 0.7));
@@ -583,7 +560,6 @@ function draw() {
       d.level = 1;
       continue;
     }
-
     let back = Math.exp(-VOID_RETURN * DT);
     d.dx *= back; d.dy *= back;
     if (attack > 0.01) {
@@ -594,7 +570,6 @@ function draw() {
       d.dx += (vx * Math.min(f, 0.95) - d.dx) * k; d.dy += (vy * Math.min(f, 0.95) - d.dy) * k;
     }
     d.cx = x + d.dx; d.cy = y + d.dy;
-
     let silent = d.big ? SILENT_BIG : d.deep ? SILENT_DEEP : SILENT_SMALL;
     let order = ease(constrain(calm * 1.6 - d.fade * 0.6, 0, 1));
     d.level = lerp(1, silent, order);
@@ -641,11 +616,13 @@ function draw() {
   setAlpha(null, 1);
   blendMode(BLEND);
   keepEcho();
-  if (inv) {
+  if (SOFT ? invV > 0.003 : inv) {
     blendMode(DIFFERENCE);
     noStroke();
     fill(255);
+    setAlpha(null, SOFT ? invV : 1);
     rect(0, 0, width, height);
+    setAlpha(null, 1);
     blendMode(BLEND);
   }
   jsMs = lerp(jsMs, performance.now() - t0, 0.1);
@@ -657,7 +634,6 @@ function drawForm(d, st, sc, al, rot, m, vis, tt) {
   if (d.front) {
     let pitch = (d.tumble ? d.pitchT : PITCH * wob(d.rs + 2, slowT * 0.05)) + wild * SHAKE * 2 * wob(d.rs + 4, tt * 0.5);
     const M = rotMat(d.yaw + d.follow, pitch, rot);
-
     const facing = M[8], wF = (facing + 1) / 2;
     let k = st.ext * sc * SHELL_PAR;
     let ox = k * (M[2] - facing * (viewX - 0.5) * 2), oy = k * M[5];
@@ -760,31 +736,25 @@ function updateStand() {
   standOn = still;
   const target = standOn ? 1 : 0;
   stand += (target - stand) * (1 - Math.exp(-DT / (target > stand ? STAND_IN : STAND_OUT)));
-
   drehT = stand < 0.002 ? 0 : drehT + DT;
-
   const w = drehT * TWO_PI / DREH_SWAY_TIME;
   const sway = 0.5 + DREH_SWAY * (0.8 * Math.sin(w) + 0.2 * Math.sin(w * 2.37));
   viewX = lerp(person.x, sway, ease(stand));
   drehTilt = DREH_TILT * stand * (0.7 * Math.sin(w * 0.83) + 0.3 * Math.sin(w * 1.7));
 }
-
 function orbitStep(x, y, k) {
   const ux = (x - 0.5) / 0.5, uy = (y - VP_Y) / 0.5, r = Math.hypot(ux, uy);
   return DT * stand * DREH_ORBIT * k / (DREH_ORBIT_CORE + r);
 }
-
 function orbitRot(x, y, a) {
   const ux = x - 0.5, uy = y - VP_Y, c = Math.cos(a), s = Math.sin(a);
   return [0.5 + ux * c - uy * s, VP_Y + ux * s + uy * c];
 }
-
 function standPos(d, bx, by, z) {
   const depthK = 1.3 - 0.6 * constrain(z, 0, 1.5) / 1.5;
   if (stand > 0.002) d.orbA = (d.orbA || 0) + orbitStep(bx, by, depthK);
   if (d.orbA) {
     [bx, by] = orbitRot(bx, by, d.orbA);
-
     const ang = Math.atan2((by - VP_Y) / 0.5, (bx - 0.5) / 0.5);
     d.orbLean = Math.atan2(-Math.cos(ang) * height, Math.sin(ang) * width);
   }
@@ -828,7 +798,6 @@ function updateSeeds() {
   for (let i = seeds.length - 1; i >= 0; i--) {
     let s = seeds[i];
     if (s.fast) {
-
       s.age += DT;
       if (s.age > s.life || wild < 0.05) { seeds.splice(i, 1); continue; }
       s.a += wob(s.seed, T * 1.5) * 4 * DT;
@@ -839,7 +808,6 @@ function updateSeeds() {
       if (s.x < -width * 0.2 || s.x > width * 1.2 || s.y < -height * 0.1 || s.y > height * 1.1) seeds.splice(i, 1);
       continue;
     }
-
     s.age += DT * (1 + wild * 6);
     if (s.age > s.life) { seeds.splice(i, 1); continue; }
     let dir = s.a + wob(s.seed, T * 0.15) * 0.8 + wild * wob(s.seed + 3, T * 2) * 3;
@@ -869,7 +837,6 @@ function updateSeeds() {
 }
 
 function makeGlows() {
-
   glow = newCanvas(32, 32);
   glow.blendMode(BLEND);
   let g = glow.drawingContext;
@@ -879,7 +846,6 @@ function makeGlows() {
   gr.addColorStop(0.5, 'rgba(255,255,255,0.15)');
   gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
-
   haloImg = newCanvas(96, 96);
   haloImg.blendMode(BLEND);
   g = haloImg.drawingContext;
@@ -949,13 +915,11 @@ function updateSpace() {
   space.rx = max(1, width * lerp(VOID_WIDTH_FAR, VOID_WIDTH_NEAR, n) / 2 * breath);
   space.ry = max(1, height * lerp(VOID_HEIGHT_FAR, VOID_HEIGHT_NEAR, n) * breath);
 }
-
 function personPoint(u, v) {
   v = constrain(v, 0, 1);
   const um = Math.pow(Math.max(0, 1 - Math.pow(v, VOID_SHAPE)), 1 / VOID_SHAPE);
   return [space.x + constrain(u, -1, 1) * um * space.rx, height - v * space.ry];
 }
-
 function personNear(x, y) {
   const v = constrain((height - y) / space.ry, 0, 0.97);
   return personPoint((x - space.x) / (space.rx * Math.pow(Math.max(1e-3, 1 - Math.pow(v, VOID_SHAPE)), 1 / VOID_SHAPE)), v);
@@ -969,7 +933,6 @@ function makeAttackers() {
 }
 function drawAttack() {
   blendMode(ADD);
-
   if (attack > 0.01 && ATTACK_GLOW > 0) {
     const g = 0.7 + 0.3 * Math.sin(T * 5 + Math.sin(T * 1.7) * 2);
     const r = Math.max(space.rx, space.ry * 0.5) * 1.6;
@@ -1009,7 +972,6 @@ function drawAttack() {
     const speed = Math.hypot(A.vx, A.vy), ang = Math.atan2(A.vy, A.vx);
     A.rot += DT * (2 + speed / width * 6) * (A.seed % 2 < 1 ? 1 : -1);
     const al = A.a * show * level * SMALL_LEVEL * (0.8 + 0.4 * (A.mode === 0 ? 1 : 0)) * (1 - echoAmt * 0.75);
-
     const tl = Math.min(width * 0.12, speed * 0.07);
     if (tl > 4) {
       strokeVis(null, 1, 0, 0, A.x, A.y, ang + PI, tl, LONG_SPRITES[i % LONG_SPRITES.length], 1, al * 0.5 * BRIGHTNESS / 255 * 1.5, width / 446 * 2);
@@ -1018,7 +980,6 @@ function drawAttack() {
     stamp(st.ALL, st, { cx: A.x, cy: A.y, flip: 1 }, A.rot, A.sz * (1 + 0.25 * Math.sin(T * 8 + A.seed)), al);
     halo({ cx: A.x, cy: A.y, rs: A.seed, stamp: st }, A.sz, al * 0.4);
   }
-
   resetMatrix();
   for (let i = sparks.length - 1; i >= 0; i--) {
     const S = sparks[i]; S.t += DT;
@@ -1033,8 +994,23 @@ function drawAttack() {
 function updateInvert() {
   const p = INVERT ? ease(constrain((person.near - INVERT_FROM) / (1 - INVERT_FROM), 0, 1)) * (1 - stand) : 0;
   invAmt = lerp(invAmt, p, 0.05);
+  if (SOFT) {
+    let target = 0;
+    if (!standOn && invAmt >= SOS_FROM) {
+      const cycle = SOFT_FADE + SOFT_HOLD + SOFT_FADE + SOFT_NORMAL;
+      let t = softT % cycle;
+      if (t < SOFT_FADE) target = ease(t / SOFT_FADE);
+      else if ((t -= SOFT_FADE) < SOFT_HOLD) target = 1;
+      else if ((t -= SOFT_HOLD) < SOFT_FADE) target = 1 - ease(t / SOFT_FADE);
+      else target = 0;
+      softT += DT;
+    } else softT = 0;
+    const step = 1.5 * DT / SOFT_FADE;
+    invV += constrain(target - invV, -step, step);
+    inv = invV > 0.5;
+    return;
+  }
   if (SOS) {
-
     if (standOn || invAmt < SOS_FROM) { inv = false; sosT = 0; return; }
     const unit = Math.max(SOS_UNIT, FLICKER_MIN);
     let total = 0;
@@ -1056,7 +1032,6 @@ function updateInvert() {
 function echoTarget() {
   return ECHO ? wild * ECHO_WILD * (1 - calm) : 0;
 }
-
 function drawEcho() {
   echoAmt = lerp(echoAmt, echoTarget(), 0.05);
   if (echoAmt < 0.01 || !fbValid) return;
@@ -1083,13 +1058,11 @@ function keepEcho() {
   }
   fb.resetMatrix();
   fb.blendMode(REPLACE);
-
   fb.drawingContext.drawImage(ctx.canvas, 0, 0, width, height);
   fbValid = true;
 }
 
 function readPerson() {
-
   const nx = poster.posNormal.x, ny = poster.posNormal.y;
   if (Number.isFinite(nx) && Number.isFinite(ny)) {
     if (Math.hypot(nx - prevX, ny - prevY) > STILL_MOVE) { lastMove = millis(); prevX = nx; prevY = ny; }
@@ -1133,3 +1106,4 @@ function drawHud() {
   }
   endShape();
 }
+
