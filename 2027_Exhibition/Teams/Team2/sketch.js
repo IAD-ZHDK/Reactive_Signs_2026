@@ -104,8 +104,8 @@ const SEED_RISE = 0.6;
 const SEED_LIFE = [12, 22];
 const SEED_GLOW = 0.4;
 
-const STAND_AFTER = 8;
-const STILL_MOVE = 0.03;
+const STAND_AFTER = 12;
+const STILL_MOVE = 0.08;
 const STAND_IN = 2;
 const STAND_OUT = 1.5;
 const DREH_YAW = 0.18;
@@ -132,7 +132,7 @@ const SPARK = 0.7;
 const ATTACK_SHOW = 0.25;
 
 const INVERT = true;
-const INVERT_FROM = 0.82;
+const INVERT_FROM = 0.68;
 const INVERT_MAX = 0.7;
 const FLICKER_MIN = 0.34;
 const SOS = true;
@@ -146,10 +146,10 @@ const SOFT_NORMAL = 0.8;
 
 const ECHO = true;
 const ECHO_WILD = 0.35;
-const ECHO_ZOOM = 0.008;
+const ECHO_ZOOM = 0.008; 
 
 const SCREEN_W_M = 1.0, SCREEN_H_M = 2.5;
-const SCREEN_BOTTOM_M = 0;
+const SCREEN_BOTTOM_M = 0; 
 const PERSON_M = 1.75;
 const SHOULDER_M = 0.42;
 const VOID_SHAPE = 3;
