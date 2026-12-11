@@ -1,80 +1,89 @@
-// Reactive Signs 2026 — "I contain multitudes"
-//
-// Available from the poster library:
-//   poster.position.x / .y   tracked position (mouse fallback), in pixels
-//   poster.posNormal.x / .y  same, normalised 0..1
-//   poster.vw / poster.vh    1% of viewport width / height
+// Reactive Signs 2026 — I contain multitudes
+// Kompassnadeln, die um ihren EIGENEN Mittelpunkt rotieren
 
 let needleCircles = [];
 
 function setup() {
   createPosterCanvas();
-  pixelDensity(1);
   angleMode(RADIANS);
   strokeCap(SQUARE);
 
-  // Referenzmaße des Original-Posters (480 x 1200)
+  // Referenz-Canvas war 480 x 1200 (1m x 2,5m)
+  // Alles wird relativ zur Viewport-Größe skaliert.
   const baseW = 480;
   const baseH = 1200;
 
-  // Skalierungsfaktoren relativ zur Poster-Canvas
   const sx = width / baseW;
   const sy = height / baseH;
+  const s = min(sx, sy); // gleichmäßige Skalierung der Linienlängen
+
+  function px(v) { return v * sx; }
+  function py(v) { return v * sy; }
+
+  // Halbkreis-Parameter (dynamisch, da random() bei setup läuft)
+  const halfLeft = {
+    r: random(80, 120) * s,
+    lineLen: random(90, 130) * s
+  };
+  const halfRight = {
+    r: random(80, 120) * s,
+    lineLen: random(90, 130) * s
+  };
 
   let circleConfigs = [
     // Großer Hauptkreis: imaginärer Kreis berührt den linken Rand
-    { x: 200, y: 515, r: 200, count: 420, lineLen: 180 },
+    { x: px(200), y: py(515), r: px(200), count: 420, lineLen: 180 * s },
 
     // Mittlere Kreise
-    { x: 115, y: 445, r: 140, count: 280, lineLen: 130 },
-    { x: 365, y: 475, r: 130, count: 260, lineLen: 120 },
-    { x: 175, y: 785, r: 150, count: 300, lineLen: 140 },
-    { x: 375, y: 755, r: 135, count: 270, lineLen: 125 },
+    { x: px(115), y: py(445), r: px(140), count: 280, lineLen: 130 * s },
+    { x: px(365), y: py(475), r: px(130), count: 260, lineLen: 120 * s },
+    { x: px(175), y: py(785), r: px(150), count: 300, lineLen: 140 * s },
+    { x: px(375), y: py(755), r: px(135), count: 270, lineLen: 125 * s },
 
     // Kleinere Kreise
-    { x: 75, y: 675, r: 90, count: 160, lineLen: 85 },
-    { x: 395, y: 895, r: 95, count: 170, lineLen: 90 },
-    { x: 145, y: 955, r: 100, count: 180, lineLen: 95 },
+    { x: px(75),  y: py(675), r: px(90),  count: 160, lineLen: 85 * s },
+    { x: px(395), y: py(895), r: px(95),  count: 170, lineLen: 90 * s },
+    { x: px(145), y: py(955), r: px(100), count: 180, lineLen: 95 * s },
 
     // Oben
-    { x: 195, y: 245, r: 110, count: 200, lineLen: 105 },
-    { x: 345, y: 275, r: 105, count: 190, lineLen: 100 },
+    { x: px(195), y: py(245), r: px(110), count: 200, lineLen: 105 * s },
+    { x: px(345), y: py(275), r: px(105), count: 190, lineLen: 100 * s },
 
     // Zusätzliche Kreise im oberen Bereich
-    { x: 105, y: 115, r: 90, count: 170, lineLen: 95, randomPivot: true },
-    { x: 335, y: 135, r: 100, count: 190, lineLen: 105, randomPivot: true },
+    { x: px(105), y: py(115), r: px(90),  count: 170, lineLen: 95 * s, randomPivot: true },
+    { x: px(335), y: py(135), r: px(100), count: 190, lineLen: 105 * s, randomPivot: true },
 
     // Unten (Anschnitt)
-    { x: 95, y: 1105, r: 120, count: 240, lineLen: 115 },
+    { x: px(95), y: py(1105), r: px(120), count: 240, lineLen: 115 * s },
 
     // Seitliche Überlappungen
-    { x: 35, y: 545, r: 100, count: 180, lineLen: 95 },
-    { x: 445, y: 585, r: 95, count: 170, lineLen: 90 },
+    { x: px(35),  y: py(545), r: px(100), count: 180, lineLen: 95 * s },
+    { x: px(445), y: py(585), r: px(95),  count: 170, lineLen: 90 * s },
 
     // Kleine Akzente
-    { x: 255, y: 375, r: 60, count: 110, lineLen: 55 },
+    { x: px(255), y: py(375), r: px(60), count: 110, lineLen: 55 * s },
 
     // Versetztes Element oben rechts
-    { x: 375, y: 175, r: 110, count: 220, lineLen: 105 },
+    { x: px(375), y: py(175), r: px(110), count: 220, lineLen: 105 * s },
 
     // Exakter Halbkreis am linken Rand, nach innen ausgerichtet
     {
-      x: 0,
-      y: 180,
-      r: random(80, 120),
+      x: px(0),
+      y: py(180),
+      r: halfLeft.r,
       count: 200,
-      lineLen: random(90, 130),
+      lineLen: halfLeft.lineLen,
       startAngle: -HALF_PI,
       endAngle: HALF_PI
     },
 
     // Exakter Halbkreis am rechten Rand, nach innen ausgerichtet
     {
-      x: 480,
-      y: 1020,
-      r: random(80, 120),
+      x: px(480),
+      y: py(1020),
+      r: halfRight.r,
       count: 200,
-      lineLen: random(90, 130),
+      lineLen: halfRight.lineLen,
       startAngle: HALF_PI,
       endAngle: HALF_PI + PI
     }
@@ -83,11 +92,11 @@ function setup() {
   for (let cfg of circleConfigs) {
     needleCircles.push(
       new NeedleCircle(
-        cfg.x * sx,
-        cfg.y * sy,
-        cfg.r * sx,
+        cfg.x,
+        cfg.y,
+        cfg.r,
         cfg.count,
-        cfg.lineLen * sx,
+        cfg.lineLen,
         cfg.randomPivot || false,
         cfg.startAngle,
         cfg.endAngle
@@ -101,8 +110,12 @@ function draw() {
   stroke(255);
   strokeWeight(0.5);
 
+  // Mausposition aus dem Template-Tracker
+  const mx = poster.position.x;
+  const my = poster.position.y;
+
   for (let nc of needleCircles) {
-    nc.update(poster.position.x, poster.position.y);
+    nc.update(mx, my);
     nc.display();
   }
 }
@@ -173,8 +186,11 @@ class NeedleCircle {
       let targetAngle = atan2(dy, dx);
       let mouseDist = dist(mx, my, px, py);
 
+      // Einflussbereich relativ zur Canvas-Diagonale skalieren
+      const maxDist = dist(0, 0, width, height) * 0.5;
+
       let influence = constrain(
-        map(mouseDist, 0, 600, 1.0, 0.1),
+        map(mouseDist, 0, maxDist, 1.0, 0.1),
         0.1,
         1.0
       );
