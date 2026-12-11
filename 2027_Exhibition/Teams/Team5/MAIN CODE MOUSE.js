@@ -1,25 +1,14 @@
-// Reactive Signs 2026 — "I contain multitudes"
-//
-// Available from the poster library:
-//   poster.position.x / .y   tracked position (mouse fallback), in pixels
-//   poster.posNormal.x / .y  same, normalised 0..1
-//   poster.vw / poster.vh    1% of viewport width / height
+// "I contain multitudes" - Interaktives Poster
+// Canvas: 480 x 1200 Pixel (1m x 2,5m)
+// Kompassnadeln, die um ihren EIGENEN Mittelpunkt rotieren
 
 let needleCircles = [];
 
 function setup() {
-  createPosterCanvas();
+  createCanvas(480, 1200);
   pixelDensity(1);
   angleMode(RADIANS);
   strokeCap(SQUARE);
-
-  // Referenzmaße des Original-Posters (480 x 1200)
-  const baseW = 480;
-  const baseH = 1200;
-
-  // Skalierungsfaktoren relativ zur Poster-Canvas
-  const sx = width / baseW;
-  const sy = height / baseH;
 
   let circleConfigs = [
     // Großer Hauptkreis: imaginärer Kreis berührt den linken Rand
@@ -83,11 +72,11 @@ function setup() {
   for (let cfg of circleConfigs) {
     needleCircles.push(
       new NeedleCircle(
-        cfg.x * sx,
-        cfg.y * sy,
-        cfg.r * sx,
+        cfg.x,
+        cfg.y,
+        cfg.r,
         cfg.count,
-        cfg.lineLen * sx,
+        cfg.lineLen,
         cfg.randomPivot || false,
         cfg.startAngle,
         cfg.endAngle
@@ -102,7 +91,7 @@ function draw() {
   strokeWeight(0.5);
 
   for (let nc of needleCircles) {
-    nc.update(poster.position.x, poster.position.y);
+    nc.update(mouseX, mouseY);
     nc.display();
   }
 }
