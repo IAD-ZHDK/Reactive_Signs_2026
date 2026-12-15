@@ -1,5 +1,5 @@
 
-// "I contain multitudes" — Reactive Signs 2026 
+// "I contain multitudes" — Reactive Signs 2026  
 // Interaktives Poster mit rotierenden Kompassnadeln
 
 let needleCircles = [];
@@ -45,6 +45,9 @@ function setup() {
 
     // Versetztes Element oben rechts
     { x: 375, y: 175, r: 110, count: 220, lineLen: 105 },
+
+    // Zusätzliches Element unten mittig-rechts
+    { x: 285, y: 1120, r: 105, count: 210, lineLen: 100 },
 
     // Halbkreis links
     {
