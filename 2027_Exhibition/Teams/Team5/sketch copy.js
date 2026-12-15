@@ -1,5 +1,5 @@
 
-// "I contain multitudes" — Reactive Signs 2026 
+// "I contain multitudes" — Reactive Signs 2026
 // Interaktives Poster mit rotierenden Kompassnadeln
 
 let needleCircles = [];
@@ -12,7 +12,7 @@ function setup() {
 
   let circleConfigs = [
     // Großer Hauptkreis
-    { x: 200, y: 515, r: 200, count: 420, lineLen: 180 },
+    { x: 245, y: 465, r: 200, count: 420, lineLen: 180 },
 
     // Mittlere Kreise
     { x: 115, y: 445, r: 140, count: 280, lineLen: 130 },
@@ -25,51 +25,31 @@ function setup() {
     { x: 395, y: 895, r: 95, count: 170, lineLen: 90 },
     { x: 145, y: 955, r: 100, count: 180, lineLen: 95 },
 
-    // Oben
-    { x: 195, y: 245, r: 110, count: 200, lineLen: 105 },
-    { x: 345, y: 275, r: 105, count: 190, lineLen: 100 },
+    // OBEN – gleichmässig verteilte Halbkreise
+    { x: 75, y: 0, r: 90, count: 170, lineLen: 95 },
+    { x: 245, y: 0, r: 115, count: 210, lineLen: 110 },
+    { x: 420, y: 0, r: 75, count: 140, lineLen: 80 },
 
-    // Zusätzliche Kreise oben
-    { x: 105, y: 115, r: 90, count: 170, lineLen: 95, randomPivot: true },
-    { x: 335, y: 135, r: 100, count: 190, lineLen: 105, randomPivot: true },
+    // UNTEN – asymmetrisch verteilte Halbkreise
+    { x: 85, y: 1200, r: 105, count: 190, lineLen: 100 },
+    { x: 270, y: 1200, r: 85, count: 160, lineLen: 90 },
+    { x: 435, y: 1200, r: 115, count: 210, lineLen: 110 },
 
-    // Unten
-    { x: 95, y: 1105, r: 120, count: 240, lineLen: 115 },
+    // LINKS – unterschiedlich grosse Halbkreise
+    { x: 0, y: 180, r: 115, count: 210, lineLen: 110 },
+    { x: 0, y: 560, r: 80, count: 150, lineLen: 85 },
+    { x: 0, y: 965, r: 105, count: 190, lineLen: 100 },
 
-    // Seitliche Überlappungen
-    { x: 35, y: 545, r: 100, count: 180, lineLen: 95 },
-    { x: 445, y: 585, r: 95, count: 170, lineLen: 90 },
+    // RECHTS – leicht versetzt zum linken Rand
+    { x: 480, y: 300, r: 90, count: 170, lineLen: 95 },
+    { x: 480, y: 720, r: 115, count: 210, lineLen: 110 },
+    { x: 480, y: 1080, r: 80, count: 150, lineLen: 85 },
 
-    // Kleine Akzente
+    // Kleine Akzente im Innenbereich
     { x: 255, y: 375, r: 60, count: 110, lineLen: 55 },
 
-    // Versetztes Element oben rechts
-    { x: 375, y: 175, r: 110, count: 220, lineLen: 105 },
-
-    // Zusätzliches Element unten mittig-rechts
-    { x: 285, y: 1120, r: 105, count: 210, lineLen: 100 },
-
-    // Halbkreis links
-    {
-      x: 0,
-      y: 180,
-      r: random(80, 120),
-      count: 200,
-      lineLen: random(90, 130),
-      startAngle: -HALF_PI,
-      endAngle: HALF_PI
-    },
-
-    // Halbkreis rechts
-    {
-      x: 480,
-      y: 1020,
-      r: random(80, 120),
-      count: 200,
-      lineLen: random(90, 130),
-      startAngle: HALF_PI,
-      endAngle: HALF_PI + PI
-    }
+    // Zusätzliches kleines Element
+    { x: 390, y: 1120, r: 55, count: 100, lineLen: 55 }
   ];
 
   for (let cfg of circleConfigs) {
@@ -91,18 +71,25 @@ function setup() {
 function draw() {
   background(0);
 
+  // Beide Achsen invertieren
+  push();
+  translate(width, height);
+  scale(-1, -1);
+
   stroke(255);
   strokeWeight(0.5);
   noFill();
 
   // Getrackte Position aus Reactive Signs
-  const mx = poster.position.x;
-  const my = poster.position.y;
+  const mx = width - poster.position.x;
+  const my = height - poster.position.y;
 
   for (let nc of needleCircles) {
     nc.update(mx, my);
     nc.display();
   }
+
+  pop();
 }
 
 class NeedleCircle {

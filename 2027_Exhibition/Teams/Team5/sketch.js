@@ -1,7 +1,4 @@
 
-// "I contain multitudes" — Reactive Signs 2026
-// Interaktives Poster mit rotierenden Kompassnadeln
-
 let needleCircles = [];
 
 function setup() {
@@ -11,45 +8,34 @@ function setup() {
   strokeCap(SQUARE);
 
   let circleConfigs = [
-    // Großer Hauptkreis
-    { x: 200, y: 515, r: 200, count: 420, lineLen: 180 },
+    // Grösster Kreis – weiter nach links und unten verschoben
+    { x: 145, y: 570, r: 200, count: 420, lineLen: 180 },
 
-    // Mittlere Kreise
     { x: 115, y: 445, r: 140, count: 280, lineLen: 130 },
     { x: 365, y: 475, r: 130, count: 260, lineLen: 120 },
     { x: 175, y: 785, r: 150, count: 300, lineLen: 140 },
     { x: 375, y: 755, r: 135, count: 270, lineLen: 125 },
-
-    // Kleinere Kreise
     { x: 75, y: 675, r: 90, count: 160, lineLen: 85 },
     { x: 395, y: 895, r: 95, count: 170, lineLen: 90 },
     { x: 145, y: 955, r: 100, count: 180, lineLen: 95 },
 
-    // Oben
-    { x: 195, y: 245, r: 110, count: 200, lineLen: 105 },
-    { x: 345, y: 275, r: 105, count: 190, lineLen: 100 },
+    { x: 75, y: 115, r: 90, count: 170, lineLen: 95, randomPivot: true },
+    { x: 405, y: 135, r: 100, count: 190, lineLen: 105, randomPivot: true },
+    { x: 210, y: 275, r: 65, count: 130, lineLen: 65, randomPivot: true },
 
-    // Zusätzliche Kreise oben
-    { x: 105, y: 115, r: 90, count: 170, lineLen: 95, randomPivot: true },
-    { x: 335, y: 135, r: 100, count: 190, lineLen: 105, randomPivot: true },
-
-    // Unten
     { x: 95, y: 1105, r: 120, count: 240, lineLen: 115 },
-
-    // Seitliche Überlappungen
     { x: 35, y: 545, r: 100, count: 180, lineLen: 95 },
     { x: 445, y: 585, r: 95, count: 170, lineLen: 90 },
-
-    // Kleine Akzente
     { x: 255, y: 375, r: 60, count: 110, lineLen: 55 },
-
-    // Versetztes Element oben rechts
     { x: 375, y: 175, r: 110, count: 220, lineLen: 105 },
-
-    // Zusätzliches Element unten mittig-rechts
     { x: 285, y: 1120, r: 105, count: 210, lineLen: 100 },
 
-    // Halbkreis links
+    // Drei neue kleinere, unterschiedlich grosse Kreiselemente
+    { x: 425, y: 330, r: 42, count: 85, lineLen: 45 },
+    { x: 55, y: 875, r: 55, count: 105, lineLen: 55 },
+    { x: 340, y: 1040, r: 32, count: 70, lineLen: 38 },
+
+    // Randkreise
     {
       x: 0,
       y: 180,
@@ -59,8 +45,6 @@ function setup() {
       startAngle: -HALF_PI,
       endAngle: HALF_PI
     },
-
-    // Halbkreis rechts
     {
       x: 480,
       y: 1020,
@@ -69,6 +53,15 @@ function setup() {
       lineLen: random(90, 130),
       startAngle: HALF_PI,
       endAngle: HALF_PI + PI
+    },
+    {
+      x: 240,
+      y: 0,
+      r: 55,
+      count: 110,
+      lineLen: 55,
+      startAngle: 0,
+      endAngle: PI
     }
   ];
 
@@ -91,7 +84,6 @@ function setup() {
 function draw() {
   background(0);
 
-  // Beide Achsen invertieren
   push();
   translate(width, height);
   scale(-1, -1);
@@ -100,7 +92,6 @@ function draw() {
   strokeWeight(0.5);
   noFill();
 
-  // Getrackte Position aus Reactive Signs
   const mx = width - poster.position.x;
   const my = height - poster.position.y;
 
@@ -139,6 +130,7 @@ class NeedleCircle {
     this.currentAngles = [];
     this.lengthVariation = [];
     this.pivotOffsets = [];
+    this.depthFactors = [];
 
     for (let i = 0; i < count; i++) {
       let angle;
@@ -166,15 +158,18 @@ class NeedleCircle {
 
       this.lengthVariation.push(random(0.7, 1.3));
 
-      if (randomPivot) {
-        this.pivotOffsets.push(random(0.2, 0.8));
-      } else {
-        this.pivotOffsets.push(0.5);
-      }
+      this.pivotOffsets.push(
+        randomPivot ? random(0.2, 0.8) : 0.5
+      );
+
+      this.depthFactors.push(random(0.65, 1.35));
     }
   }
 
   update(mx, my) {
+    let normalizedX = map(mx, 0, width, -1, 1);
+    let normalizedY = map(my, 0, height, -1, 1);
+
     for (let i = 0; i < this.count; i++) {
       let px = this.pivotPositions[i].x;
       let py = this.pivotPositions[i].y;
@@ -202,14 +197,36 @@ class NeedleCircle {
       while (diff > PI) diff -= TWO_PI;
       while (diff < -PI) diff += TWO_PI;
 
-      let target =
+      let trackingAngle =
         this.baseAngles[i] + diff * blendFactor;
 
-      this.currentAngles[i] = lerp(
-        this.currentAngles[i],
-        target,
-        0.15
-      );
+      let localX = (px - this.cx) / this.radius;
+      let localY = (py - this.cy) / this.radius;
+
+      let depth = this.depthFactors[i];
+
+      let perspectiveX =
+        normalizedX * localY * 0.28 * depth;
+
+      let perspectiveY =
+        normalizedY * localX * 0.28 * depth;
+
+      let parallaxAngle =
+        perspectiveX - perspectiveY;
+
+      let spatialAngle =
+        trackingAngle + parallaxAngle;
+
+      let target =
+        this.baseAngles[i] +
+        (spatialAngle - this.baseAngles[i]);
+
+      let angleDiff = target - this.currentAngles[i];
+
+      while (angleDiff > PI) angleDiff -= TWO_PI;
+      while (angleDiff < -PI) angleDiff += TWO_PI;
+
+      this.currentAngles[i] += angleDiff * 0.055;
     }
   }
 
