@@ -85,15 +85,18 @@ function draw() {
   background(0);
 
   push();
-  translate(width, height);
-  scale(-1, -1);
+
+  // 180° Drehung und zusätzliche horizontale Spiegelung
+  translate(0, height);
+  scale(1, -1);
 
   stroke(255);
   strokeWeight(0.5);
   noFill();
 
-  const mx = width - poster.position.x;
-  const my = height - poster.position.y;
+  // Tracking-Koordinaten bleiben unverändert
+  const mx = poster.position.x;
+  const my = poster.position.y;
 
   for (let nc of needleCircles) {
     nc.update(mx, my);
