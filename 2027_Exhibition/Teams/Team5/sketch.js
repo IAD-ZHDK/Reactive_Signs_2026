@@ -1,5 +1,5 @@
 
-// "I contain multitudes" — Reactive Signs 2026
+// "I contain multitudes" — Reactive Signs 2026 
 // Interaktives Poster mit rotierenden Kompassnadeln
 
 let needleCircles = [];
