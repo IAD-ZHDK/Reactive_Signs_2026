@@ -1,3 +1,7 @@
+
+// "I contain multitudes" — Reactive Signs 2026
+// Interaktives Poster mit rotierenden Kompassnadeln
+
 let needleCircles = [];
 
 function setup() {
@@ -7,79 +11,45 @@ function setup() {
   strokeCap(SQUARE);
 
   let circleConfigs = [
-    // Bestehende Kreise (Nadelanzahl reduziert)
-    { x: 345, y: 135, r: 145, count: 180, lineLen: 150 },
-    { x: 130, y: 399, r: 140, count: 165, lineLen: 130 },
-    { x: 121, y: 593, r: 130, count: 155, lineLen: 120 },
-    { x: 140, y: 160, r: 150, count: 180, lineLen: 140 },
-    { x: 354, y: 318, r: 135, count: 160, lineLen: 125 },
-    { x: 283, y: 1116, r: 90, count: 95, lineLen: 85 },
-    { x: 88, y: 981, r: 95, count: 100, lineLen: 90 },
-    { x: 223, y: 952, r: 100, count: 105, lineLen: 95 },
+    // Großer Hauptkreis
+    { x: 245, y: 465, r: 200, count: 420, lineLen: 180 },
 
-    { x: 387, y: 873, r: 100, count: 115, lineLen: 105, randomPivot: true },
-    { x: 60, y: 60, r: 65, count: 80, lineLen: 65, randomPivot: true },
+    // Mittlere Kreise
+    { x: 115, y: 445, r: 140, count: 280, lineLen: 130 },
+    { x: 365, y: 475, r: 130, count: 260, lineLen: 120 },
+    { x: 175, y: 785, r: 150, count: 300, lineLen: 140 },
+    { x: 375, y: 755, r: 135, count: 270, lineLen: 125 },
 
-    { x: 217, y: 736, r: 120, count: 145, lineLen: 115 },
-    { x: 93, y: 838, r: 100, count: 105, lineLen: 95 },
-    { x: 392, y: 1015, r: 95, count: 100, lineLen: 90 },
-    { x: 231, y: 511, r: 60, count: 65, lineLen: 55 },
-    { x: 378, y: 658, r: 110, count: 130, lineLen: 105 },
+    // Kleinere Kreise
+    { x: 75, y: 675, r: 90, count: 160, lineLen: 85 },
+    { x: 395, y: 895, r: 95, count: 170, lineLen: 90 },
+    { x: 145, y: 955, r: 100, count: 180, lineLen: 95 },
 
-    { x: 364, y: 493, r: 125, count: 125, lineLen: 100 },
+    // OBEN – gleichmässig verteilte Halbkreise
+    { x: 75, y: 0, r: 90, count: 170, lineLen: 95 },
+    { x: 245, y: 0, r: 115, count: 210, lineLen: 110 },
+    { x: 420, y: 0, r: 75, count: 140, lineLen: 80 },
 
-    // Entfernt: kleine Kreise (r 42 bei 267/847 und r 32 bei 288/1025)
-    { x: 51, y: 712, r: 55, count: 60, lineLen: 55 },
+    // UNTEN – asymmetrisch verteilte Halbkreise
+    { x: 85, y: 1200, r: 105, count: 190, lineLen: 100 },
+    { x: 270, y: 1200, r: 85, count: 160, lineLen: 90 },
+    { x: 435, y: 1200, r: 115, count: 210, lineLen: 110 },
 
-    // Ein Halbkreis pro Seite.
-    // Der Mittelpunkt liegt immer EXAKT auf dem äussersten Rand
-    // (0, width, 0, height) – es ist also genau die Hälfte sichtbar.
-    // Die Bögen zeigen jeweils nach innen.
+    // LINKS – unterschiedlich grosse Halbkreise
+    { x: 0, y: 180, r: 115, count: 210, lineLen: 110 },
+    { x: 0, y: 560, r: 80, count: 150, lineLen: 85 },
+    { x: 0, y: 965, r: 105, count: 190, lineLen: 100 },
 
-    // Linker Rand: Bogen nach rechts
-    {
-      x: 0,
-      y: 285,
-      r: 110,
-      count: 200,
-      lineLen: 110,
-      startAngle: -HALF_PI,
-      endAngle: HALF_PI,
-      edgeSemicircle: true
-    },
-    // Rechter Rand: Bogen nach links
-    {
-      x: width,
-      y: 805,
-      r: 125,
-      count: 200,
-      lineLen: 125,
-      startAngle: HALF_PI,
-      endAngle: HALF_PI + PI,
-      edgeSemicircle: true
-    },
-    // Oberer Rand: Bogen nach unten
-    {
-      x: 325,
-      y: 0,
-      r: 95,
-      count: 180,
-      lineLen: 95,
-      startAngle: 0,
-      endAngle: PI,
-      edgeSemicircle: true
-    },
-    // Unterer Rand: Bogen nach oben
-    {
-      x: 155,
-      y: height,
-      r: 115,
-      count: 200,
-      lineLen: 115,
-      startAngle: PI,
-      endAngle: TWO_PI,
-      edgeSemicircle: true
-    }
+    // RECHTS – leicht versetzt zum linken Rand
+    { x: 480, y: 300, r: 90, count: 170, lineLen: 95 },
+    { x: 480, y: 720, r: 115, count: 210, lineLen: 110 },
+    { x: 480, y: 1080, r: 80, count: 150, lineLen: 85 },
+
+    // Kleine Akzente im Innenbereich
+    { x: 255, y: 375, r: 60, count: 110, lineLen: 55 },
+
+    // Zusätzliches kleines Element
+    { x: 390, y: 1120, r: 55, count: 100, lineLen: 55 }
   ];
 
   for (let cfg of circleConfigs) {
@@ -92,8 +62,7 @@ function setup() {
         cfg.lineLen,
         cfg.randomPivot || false,
         cfg.startAngle,
-        cfg.endAngle,
-        cfg.edgeSemicircle || false
+        cfg.endAngle
       )
     );
   }
@@ -102,19 +71,18 @@ function setup() {
 function draw() {
   background(0);
 
+  // Beide Achsen invertieren
   push();
-
-  // 180° Drehung und zusätzliche horizontale Spiegelung
-  translate(0, height);
-  scale(1, -1);
+  translate(width, height);
+  scale(-1, -1);
 
   stroke(255);
   strokeWeight(0.5);
   noFill();
 
-  // Kamera-Tracking-Koordinaten
-  const mx = poster.position.x;
-  const my = poster.position.y;
+  // Getrackte Position aus Reactive Signs
+  const mx = width - poster.position.x;
+  const my = height - poster.position.y;
 
   for (let nc of needleCircles) {
     nc.update(mx, my);
@@ -133,32 +101,11 @@ class NeedleCircle {
     lineLen,
     randomPivot,
     startAngle,
-    endAngle,
-    edgeSemicircle
+    endAngle
   ) {
-    this.radius = radius;
-
-    // Normale Kreise dürfen höchstens 7 % ihres Radius
-    // über die Seitenränder hinausragen.
-    // Halbkreise werden NICHT verschoben: Mittelpunkt bleibt auf dem Rand.
-    if (!edgeSemicircle) {
-      const maxOvershoot = radius * 0.07;
-
-      cx = constrain(
-        cx,
-        radius - maxOvershoot,
-        width - radius + maxOvershoot
-      );
-
-      cy = constrain(
-        cy,
-        radius - maxOvershoot,
-        height - radius + maxOvershoot
-      );
-    }
-
     this.cx = cx;
     this.cy = cy;
+    this.radius = radius;
     this.count = count;
     this.lineLen = lineLen;
     this.randomPivot = randomPivot;
@@ -172,7 +119,6 @@ class NeedleCircle {
     this.currentAngles = [];
     this.lengthVariation = [];
     this.pivotOffsets = [];
-    this.depthFactors = [];
 
     for (let i = 0; i < count; i++) {
       let angle;
@@ -200,18 +146,15 @@ class NeedleCircle {
 
       this.lengthVariation.push(random(0.7, 1.3));
 
-      this.pivotOffsets.push(
-        randomPivot ? random(0.2, 0.8) : 0.5
-      );
-
-      this.depthFactors.push(random(0.65, 1.35));
+      if (randomPivot) {
+        this.pivotOffsets.push(random(0.2, 0.8));
+      } else {
+        this.pivotOffsets.push(0.5);
+      }
     }
   }
 
   update(mx, my) {
-    let normalizedX = map(mx, 0, width, -1, 1);
-    let normalizedY = map(my, 0, height, -1, 1);
-
     for (let i = 0; i < this.count; i++) {
       let px = this.pivotPositions[i].x;
       let py = this.pivotPositions[i].y;
@@ -239,36 +182,14 @@ class NeedleCircle {
       while (diff > PI) diff -= TWO_PI;
       while (diff < -PI) diff += TWO_PI;
 
-      let trackingAngle =
+      let target =
         this.baseAngles[i] + diff * blendFactor;
 
-      let localX = (px - this.cx) / this.radius;
-      let localY = (py - this.cy) / this.radius;
-
-      let depth = this.depthFactors[i];
-
-      let perspectiveX =
-        normalizedX * localY * 0.28 * depth;
-
-      let perspectiveY =
-        normalizedY * localX * 0.28 * depth;
-
-      let parallaxAngle =
-        perspectiveX - perspectiveY;
-
-      let spatialAngle =
-        trackingAngle + parallaxAngle;
-
-      let target =
-        this.baseAngles[i] +
-        (spatialAngle - this.baseAngles[i]);
-
-      let angleDiff = target - this.currentAngles[i];
-
-      while (angleDiff > PI) angleDiff -= TWO_PI;
-      while (angleDiff < -PI) angleDiff += TWO_PI;
-
-      this.currentAngles[i] += angleDiff * 0.055;
+      this.currentAngles[i] = lerp(
+        this.currentAngles[i],
+        target,
+        0.15
+      );
     }
   }
 
