@@ -1,8 +1,11 @@
 
 // "I contain multitudes" — Reactive Signs 2026
 // Interaktives Poster mit rotierenden Kompassnadeln
+// Idle-Rotation bei fehlendem Kameratracking
 
 let needleCircles = [];
+
+const IDLE_ROTATION_SPEED = 0.0008;
 
 function setup() {
   createPosterCanvas();
@@ -52,7 +55,23 @@ function setup() {
     { x: 390, y: 1120, r: 55, count: 100, lineLen: 55 }
   ];
 
-  for (let cfg of circleConfigs) {
+  // Zufällige Drehrichtungen:
+  // Exakt die Hälfte im Uhrzeigersinn,
+  // die andere Hälfte gegen den Uhrzeigersinn.
+
+  let directions = circleConfigs.map(() => 1);
+  directions.fill(-1, 0, Math.floor(circleConfigs.length / 2));
+
+  // Zufällige Verteilung der Drehrichtungen
+  for (let i = directions.length - 1; i > 0; i--) {
+    let j = floor(random(i + 1));
+    [directions[i], directions[j]] =
+      [directions[j], directions[i]];
+  }
+
+  for (let i = 0; i < circleConfigs.length; i++) {
+    let cfg = circleConfigs[i];
+
     needleCircles.push(
       new NeedleCircle(
         cfg.x,
@@ -62,7 +81,8 @@ function setup() {
         cfg.lineLen,
         cfg.randomPivot || false,
         cfg.startAngle,
-        cfg.endAngle
+        cfg.endAngle,
+        directions[i]
       )
     );
   }
@@ -84,8 +104,25 @@ function draw() {
   const mx = width - poster.position.x;
   const my = height - poster.position.y;
 
+  // Prüfen, ob eine gültige Trackingposition existiert
+  const trackingActive =
+    poster.position &&
+    Number.isFinite(poster.position.x) &&
+    Number.isFinite(poster.position.y);
+
   for (let nc of needleCircles) {
-    nc.update(mx, my);
+
+    if (trackingActive) {
+      // Tracking aktiv:
+      // Automatische Rotation pausieren.
+      nc.update(mx, my);
+
+    } else {
+      // Kein Tracking:
+      // Langsame Eigenrotation fortsetzen.
+      nc.idleRotate();
+    }
+
     nc.display();
   }
 
@@ -101,7 +138,8 @@ class NeedleCircle {
     lineLen,
     randomPivot,
     startAngle,
-    endAngle
+    endAngle,
+    rotationDirection
   ) {
     this.cx = cx;
     this.cy = cy;
@@ -112,6 +150,11 @@ class NeedleCircle {
 
     this.startAngle = startAngle;
     this.endAngle = endAngle;
+
+    this.rotationDirection = rotationDirection;
+
+    // Aktueller Rotationswinkel des gesamten Kreiselements
+    this.idleAngle = 0;
 
     this.pivotAngles = [];
     this.pivotPositions = [];
@@ -154,8 +197,44 @@ class NeedleCircle {
     }
   }
 
-  update(mx, my) {
+  // Automatische Rotation bei fehlendem Tracking
+  idleRotate() {
+
+    this.idleAngle +=
+      IDLE_ROTATION_SPEED * this.rotationDirection;
+
+    // Nur die Pivot-Positionen bewegen.
+    // Die Linien selbst werden nicht separat rotiert.
+
     for (let i = 0; i < this.count; i++) {
+
+      let angle =
+        this.pivotAngles[i] + this.idleAngle;
+
+      this.pivotPositions[i].x =
+        this.cx + cos(angle) * this.radius;
+
+      this.pivotPositions[i].y =
+        this.cy + sin(angle) * this.radius;
+    }
+  }
+
+  update(mx, my) {
+
+    // Während des Trackings werden die Pivot-Positionen
+    // wieder auf ihre ursprünglichen Positionen gesetzt.
+
+    for (let i = 0; i < this.count; i++) {
+
+      let angle =
+        this.pivotAngles[i] + this.idleAngle;
+
+      this.pivotPositions[i].x =
+        this.cx + cos(angle) * this.radius;
+
+      this.pivotPositions[i].y =
+        this.cy + sin(angle) * this.radius;
+
       let px = this.pivotPositions[i].x;
       let py = this.pivotPositions[i].y;
 
@@ -195,6 +274,7 @@ class NeedleCircle {
 
   display() {
     for (let i = 0; i < this.count; i++) {
+
       let angle = this.currentAngles[i];
       let len = this.lineLen * this.lengthVariation[i];
 
