@@ -64,6 +64,7 @@ function draw() {
   push();
   scale(width / 480, height / 1200);
 
+  // Version A: invertiert (Kamera verkehrt herum installiert)
   const x = (1 - constrain(poster.posNormal.x, 0, 1)) * 480;
   const y = (1 - constrain(poster.posNormal.y, 0, 1)) * 1200;
 
@@ -121,10 +122,10 @@ class NeedleCircle {
       let dx = mx - px;
       let dy = my - py;
       let targetAngle = atan2(dy, dx);
-      let mouseDist = dist(mx, my, px, py);
+      let posDist = dist(mx, my, px, py);
 
       let influence = constrain(
-        map(mouseDist, 0, 600, 1.0, 0.1),
+        map(posDist, 0, 600, 1.0, 0.1),
         0.1,
         1.0
       );
